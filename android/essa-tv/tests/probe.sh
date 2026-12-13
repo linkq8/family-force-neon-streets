@@ -1,0 +1,49 @@
+#!/bin/bash
+set -eu
+export JAVA_TOOL_OPTIONS="-XX:ActiveProcessorCount=2 -Xmx512m -XX:+UseSerialGC"
+cd "$(dirname "$0")/.."
+sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
+jar="$sdk/platforms/android-34/android.jar"
+bt="$sdk/build-tools/${BUILD_TOOLS:-35.0.0}"
+device="${1:?TV emulator}";shift
+[[ "$device" =~ ^emulator-[0-9]+$ ]] || exit 1
+tv(){ "$sdk/platform-tools/adb" -s "$device" "$@"; }
+out="$PWD/build/neon"
+mkdir -p "$out"/{probe,classes}
+if [[ ! -e "$out/test-data.zip" || "${RESTAGE:-0}" == 1 ]];then
+  rm -f "$out/test-data.zip"
+  rm -rf "$out/stage"
+  bash tools/assets.sh "$out/stage"
+  (cd "$out/stage" && zip -0 -q -r ../test-data.zip assets)
+fi
+if [[ "${RESTAGE:-0}" == 1 ]] || ! tv shell test -f /data/local/tmp/ff-data.zip;then
+    tv push "$out/test-data.zip" /data/local/tmp/ff-data.zip
+fi
+javac -encoding UTF-8 --release 11 -cp "$jar" -d "$out/classes" src/*.java tests/{RenderProbe,MarketProbe,PanelProbe}.java
+"$bt/d8" --min-api 29 --lib "$jar" --output "$out/probe" "$out"/classes/com/familyforce/essa/tv/*.class
+tv shell rm -f /data/local/tmp/ff-probe.dex
+tv push "$out/probe/classes.dex" /data/local/tmp/ff-probe.dex
+tv shell 'chmod 444 /data/local/tmp/ff-probe.dex'
+if [[ "${1:-}" == panel ]];then
+    shift
+    exec bash tests/panel.sh "$device" "$@"
+fi
+if [[ "${1:-}" == market ]]; then
+    [[ "$#" == 2 && "$2" =~ ^[1-4]$ ]] || { echo "Usage: $0 emulator-N market PLAYERS (1-4)" >&2; exit 2; }
+    dest=$(mktemp -d "$out/market-$2-p.XXXXXX")
+    echo "Market evidence: $dest"
+    prefix="/data/local/tmp/ff-market$2"
+    tv shell rm -f "$prefix"-{clear.png,sound.csv,frames.csv}
+    # Preserve measurements even when a performance assertion fails.
+    set -o pipefail
+    rc=0
+    tv shell CLASSPATH=/data/local/tmp/ff-probe.dex app_process / com.familyforce.essa.tv.RenderProbe "$@" 2>&1 | tee "$dest/market.log" || rc=$?
+    for part in clear.png frames.csv sound.csv;do
+        tv pull "$prefix-$part" "$dest/$part" || rc=1
+    done
+    exit "$rc"
+fi
+tv shell CLASSPATH=/data/local/tmp/ff-probe.dex app_process / com.familyforce.essa.tv.RenderProbe "$@"
+if [[ $# == 1 ]];then
+for im in home roster team play;do tv pull "/data/local/tmp/ff-$im.png" "$out"/; done
+fi

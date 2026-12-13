@@ -1,0 +1,197 @@
+package com.familyforce.essa.tv;
+
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.SharedPreferences;
+import android.content.res.AssetManager;
+import android.graphics.*;
+import android.os.Looper;
+import android.media.AudioTrack;
+import android.media.ImageReader;
+import android.media.Image;
+import android.hardware.HardwareBuffer;
+import java.io.*;
+import java.lang.reflect.Proxy;
+import java.util.Arrays;
+import java.util.concurrent.locks.LockSupport;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Process;
+
+/** Emulator-only harness. Exercises the renderer without building or installing a package. */
+public class RenderProbe {
+    static final String ROOT="/data/local/tmp/ff-";
+    static void capture(EssaActivity.Arena view,String name)throws Exception{
+        Bitmap b=Bitmap.createBitmap(1280,720,Bitmap.Config.ARGB_8888);
+        view.onDraw(new Canvas(b));
+        try(FileOutputStream os=new FileOutputStream(ROOT+name+".png")){
+            if(!b.compress(Bitmap.CompressFormat.PNG,95,os))throw new IOException(name);
+        }
+        b.recycle();
+        System.out.println("captured "+name);
+    }
+    // HardwareRenderer normally queues frames to RenderThread. Consume buffers
+    // on a separate thread and time the delivered images, not just submissions.
+    static void measure(EssaActivity.Arena v,int count,int frames)throws Exception{
+        v.crew.reset(1,Hero.ADAM);
+        for(int i=1;i<count;i++)v.crew.join(1+i);
+        v.f.lineup(v.crew.picks,v.crew.size);v.display.load(District.MARKET);
+        v.f.start(true);v.screen=EssaActivity.Arena.GAME;
+        if(count>0)v.audio.music("stage_market");else v.audio.stop();
+        RenderNode root=new RenderNode("market");
+        root.setPosition(0,0,1280,720);
+        HardwareRenderer renderer=new HardwareRenderer();
+        HandlerThread receiver=new HandlerThread("Image consumer",Process.THREAD_PRIORITY_DISPLAY);
+        receiver.start();
+        try(ImageReader framesOut=ImageReader.newInstance(1280,720,PixelFormat.RGBA_8888,4,
+                HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE|HardwareBuffer.USAGE_GPU_COLOR_OUTPUT)){
+            final int warm=90;
+            final long[] arrival=new long[frames+warm];
+            java.util.concurrent.atomic.AtomicInteger received=new java.util.concurrent.atomic.AtomicInteger();
+            framesOut.setOnImageAvailableListener(reader->{
+                try(Image image=reader.acquireNextImage()){
+                    if(image!=null){
+                        int index=received.get();
+                        arrival[index]=System.nanoTime();
+                        received.incrementAndGet();
+                    }
+                }
+            },new Handler(receiver.getLooper()));
+            renderer.setSurface(framesOut.getSurface());renderer.setContentRoot(root);
+            renderer.setOpaque(true);renderer.start();
+            int light=0,busy=0,skipped=0,initial=0;
+            long[] draw=new long[frames];
+            v.pacing.reset();
+            long deadline=System.nanoTime();
+            int startIndex=0;
+            for(int i=-warm;i<frames;i++){
+                long start;
+                while((start=System.nanoTime())<deadline)LockSupport.parkNanos(deadline-start);
+                if(i==0){initial=v.audio.tracks.underruns();startIndex=received.get();}
+                if(count>0){
+                    if(i%72==0)for(int k=0;k<count;k++)v.f.team[k].press(Fight.QUICK);
+                    if(i==frames/2)v.audio.music("boss");
+                    int steps=v.pacing.advance(start,true);
+                    for(int k=0;k<steps;k++)v.tick();
+                    if(i>=0&&v.pacing.lighter)light++;
+                    if(i>=0&&v.pacing.busy)busy++;
+                }
+                Canvas c=root.beginRecording();
+                if(count==0)c.drawColor((i&1)==0?Color.BLUE:Color.BLACK);else v.onDraw(c);
+                root.endRecording();
+                if(i>=0)draw[i]=System.nanoTime()-start;
+                int status=renderer.createRenderRequest().syncAndDraw();
+                if((status&~9)!=0)throw new AssertionError("render status "+status);
+                if((status&8)!=0)skipped++;
+                deadline=Math.max(start,deadline+16666667);
+            }
+            for(int j=0;j<100&&received.get()<frames+warm-skipped;j++)Thread.sleep(10);
+            int n=received.get(),miss=frames+warm-n;
+            if(n-startIndex<2)throw new AssertionError("no buffers");
+            long[] gaps=new long[n-startIndex-1];int longFrames=0;
+            for(int i=0;i<gaps.length;i++){
+                gaps[i]=arrival[startIndex+i+1]-arrival[startIndex+i];
+                if(gaps[i]>25000000)longFrames++;
+            }
+            long duration=arrival[n-1]-arrival[startIndex];
+            Arrays.sort(draw);Arrays.sort(gaps);
+            System.out.printf(java.util.Locale.US,"GPU %dP frames=%d delivered=%d fps=%.2f gapP50=%.2fms gapP95=%.2fms gapP99=%.2fms worst=%.2fms over25=%d drawP95=%.2fms missing=%d%n",count,frames,n-startIndex,1e9*gaps.length/duration,gaps[gaps.length/2]/1e6,gaps[gaps.length*95/100]/1e6,gaps[gaps.length*99/100]/1e6,gaps[gaps.length-1]/1e6,longFrames,draw[frames*95/100]/1e6,miss);
+            System.out.println("dropped="+skipped+" light="+light+" busy="+busy+" audioUnderruns="+(v.audio.tracks.underruns()-initial));
+            framesOut.setOnImageAvailableListener(null,null);
+        }finally{renderer.destroy();receiver.quitSafely();receiver.join();}
+    }
+    static AudioTrack awaitOutput(StageMusic engine,AudioTrack previous)throws Exception{
+        java.lang.reflect.Field f=StageMusic.class.getDeclaredField("sink");f.setAccessible(true);
+        for(int i=0;i<300;i++){
+            AudioTrack output=(AudioTrack)f.get(engine);
+            if(output!=null&&output!=previous&&output.getPlayState()==AudioTrack.PLAYSTATE_PLAYING
+                &&output.getPlaybackHeadPosition()>4800)return output;
+            Thread.sleep(50);
+        }
+        throw new AssertionError("no audio output");
+    }
+    static void recover(EssaActivity.Audio audio)throws Exception{
+        // Invalidate only the probe's own sink. Do not restart a system service.
+        audio.music("stage_market");
+        AudioTrack old=awaitOutput(audio.tracks,null);
+        old.release();
+        AudioTrack fresh=awaitOutput(audio.tracks,old);
+        int start=fresh.getPlaybackHeadPosition();
+        audio.play(EssaActivity.Audio.HIT);Thread.sleep(300);
+        int end=fresh.getPlaybackHeadPosition();
+        if(end<=start)throw new AssertionError("stalled output");
+        System.out.println("PASS playback recovery "+start+" -> "+end);
+    }
+    static void run(String[] args)throws Exception{
+        Looper.prepareMainLooper();
+        if(Typeface.DEFAULT==null)Typeface.class.getMethod("loadPreinstalledSystemFontMap").invoke(null);
+        Class<?> t=Class.forName("android.app.ActivityThread");
+        Object at=t.getMethod("systemMain").invoke(null);
+        Context context=(Context)t.getMethod("getSystemContext").invoke(at);
+        AssetManager assets=AssetManager.class.getConstructor().newInstance();
+        int id=(int)AssetManager.class.getMethod("addAssetPath",String.class).invoke(assets,ROOT+"data.zip");
+        if(id==0)throw new IOException("asset container");
+        if(args[0].equals("sound")){
+            EssaActivity.Audio audio=new EssaActivity.Audio(assets);
+            try{
+                recover(audio);
+                AudioTrack before=awaitOutput(audio.tracks,null);
+                int start=before.getPlaybackHeadPosition();
+                System.out.println("recording window open");
+                long first=System.nanoTime();
+                int k=0;
+                while(System.nanoTime()-first<40_000_000_000L){
+                    if(k%6==0)audio.music(MixBus.SONGS[(k/6)%6]);
+                    audio.play(k%18,320+160*(k%5),1);
+                    Thread.sleep(280);
+                    k++;
+                }
+                AudioTrack after=awaitOutput(audio.tracks,null);
+                if(before==after&&after.getPlaybackHeadPosition()<=start)throw new AssertionError("stalled playback");
+                System.out.println("PASS streaming blocks, effects="+k+" outputFrames="+after.getPlaybackHeadPosition()+
+                        " underruns="+audio.tracks.underruns()+" sameOutput="+(before==after));
+            }finally{audio.release();}
+            return;
+        }
+        Object editor=Proxy.newProxyInstance(RenderProbe.class.getClassLoader(),
+            new Class[]{SharedPreferences.Editor.class},(o,m,a)->m.getName().equals("apply")?null:o);
+        SharedPreferences settings=(SharedPreferences)Proxy.newProxyInstance(RenderProbe.class.getClassLoader(),
+            new Class[]{SharedPreferences.class},(o,m,a)->m.getName().equals("edit")?editor:a[1]);
+        if(args[0].equals("panel")){
+            PanelProbe.run(context,assets,settings,args);return;
+        }
+        EssaActivity.Arena view=new EssaActivity.Arena(new ContextWrapper(context){
+            @Override public AssetManager getAssets(){return assets;}
+        },settings);
+        try{
+            view.attach(new Art(assets));view.layout(0,0,1280,720);
+            if(args[0].equals("market")){
+                Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY);
+                MarketProbe.run(view,Integer.parseInt(args[1]));
+                return;
+            }
+            if(args[0].equals("flat")){
+                Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY);
+                measure(view,0,Integer.parseInt(args[1]));
+                return;
+            }
+            view.audio.music("menu");
+            if(args.length<2){
+                view.screenAge=35;capture(view,"home");
+                view.crew.reset(1,Hero.ADAM);
+                view.screen=EssaActivity.Arena.ROSTER;capture(view,"roster");
+                for(int i=1;i<4;i++)view.crew.join(1+i);
+                capture(view,"team");
+            }
+            recover(view.audio);
+            Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY);
+            measure(view,0,Math.min(300,Integer.parseInt(args[0])));
+            measure(view,1,Integer.parseInt(args[0]));measure(view,4,Integer.parseInt(args[0]));
+            if(args.length<2)capture(view,"play");
+        }finally{view.audio.release();}
+    }
+    public static void main(String[] args){
+        try{run(args);System.out.println("PASS renderer");System.exit(0);}
+        catch(Throwable ex){ex.printStackTrace();System.exit(1);}
+    }
+}

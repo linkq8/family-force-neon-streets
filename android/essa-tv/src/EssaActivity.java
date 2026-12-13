@@ -1,0 +1,447 @@
+package com.familyforce.essa.tv;
+
+import android.app.Activity;
+import android.content.*;
+import android.content.res.AssetManager;
+import android.graphics.*;
+import android.hardware.input.InputManager;
+
+import android.os.Bundle;
+import android.widget.*;
+import android.view.*;
+
+import static android.view.KeyEvent.*;
+
+public final class EssaActivity extends Activity implements InputManager.InputDeviceListener {
+    private Arena arena;
+    private InputManager manager;
+    private FrameLayout root;
+    private VideoView intro;
+    private TextView skip;
+
+    private void playIntro(){
+        if(intro!=null)return;
+        try {
+
+            arena.cinema=true;arena.audio.stop();arena.resetControls();
+            VideoView view=new VideoView(this);intro=view;
+            view.setBackgroundColor(Color.BLACK);
+            root.addView(view,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
+            skip=new TextView(this);
+            skip.setText("  ✕   SKIP  ");skip.setTextColor(Color.WHITE);skip.setTextSize(16);
+            skip.setBackgroundColor(0xb0091024);
+            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.BOTTOM);
+            lp.setMargins(0,0,66,42);root.addView(skip,lp);
+            view.setOnPreparedListener(mp->{
+                if(intro!=view)return;
+                view.setBackgroundColor(Color.TRANSPARENT);
+                if(!arena.audio.enabled)mp.setVolume(0,0);
+                view.start();
+            });
+            view.setOnCompletionListener(mp->{if(view==intro)finishIntro();});
+            view.setOnErrorListener((mp,what,extra)->{if(view==intro)finishIntro();return true;});
+            view.setVideoURI(android.net.Uri.parse("android.resource://"+getPackageName()+"/"+getResources().getIdentifier("opening","raw",getPackageName())));
+            view.postDelayed(()->{if(view==intro&&!view.isPlaying())finishIntro();},6000);
+        }catch(Exception ex){android.util.Log.w("EssaTV","Opening skipped",ex);finishIntro();}
+    }
+    private void finishIntro(){
+        if(intro!=null){
+            VideoView old=intro;intro=null;old.stopPlayback();root.removeView(old);
+        }
+        if(skip!=null){root.removeView(skip);skip=null;}
+        arena.cinema=false;arena.invalidate();arena.requestFocus();arena.pacing.reset();arena.syncMusic();
+    }
+    @Override public void onCreate(Bundle bundle){
+        super.onCreate(bundle);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN |
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        WindowManager.LayoutParams params=getWindow().getAttributes();
+        params.preferredRefreshRate=60f;
+        getWindow().setAttributes(params);
+        manager=getSystemService(InputManager.class);
+        arena=new Arena(this,getSharedPreferences("arcade",MODE_PRIVATE));
+        root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);root.addView(arena);setContentView(root);
+        playIntro();
+        // Decode the game in parallel with the intro, never in a frame callback.
+        AssetManager assets=getAssets();
+        new Thread(()->{
+            try{
+                Art art=new Art(assets);
+                runOnUiThread(()->{if(!isDestroyed()&&!isFinishing())arena.attach(art);});
+            }catch(Exception e){
+                android.util.Log.e("EssaTV","Cannot load game art",e);
+                runOnUiThread(this::finish);
+            }
+        },"Arcade art").start();
+    }
+    @Override public void onResume(){
+        super.onResume();manager.registerInputDeviceListener(this,null);arena.resume();
+    }
+    @Override public void onPause(){
+        manager.unregisterInputDeviceListener(this);arena.suspend();finishIntro();super.onPause();
+    }
+    @Override public void onDestroy(){arena.audio.release();super.onDestroy();}
+    @Override public void onInputDeviceRemoved(int id){
+        int seat=arena.crew.seat(id);
+        if(seat<0)return;
+        arena.invalidate();
+        if(arena.screen==Arena.ROSTER&&seat>0){arena.crew.leave(seat);return;}
+        arena.crew.ids[seat]=Crew.NONE;arena.disconnected=true;arena.pause();
+    }
+    @Override public void onInputDeviceAdded(int id){}
+    @Override public void onInputDeviceChanged(int id){}
+    @Override public boolean dispatchKeyEvent(KeyEvent event){
+        if(intro!=null){
+            int k=event.getKeyCode();
+            if(k==KEYCODE_VOLUME_DOWN||k==KEYCODE_VOLUME_UP||k==KEYCODE_VOLUME_MUTE)return super.dispatchKeyEvent(event);
+            if(event.getAction()==KeyEvent.ACTION_DOWN&&(k==KEYCODE_BUTTON_A||k==KEYCODE_BACK||k==KEYCODE_ENTER||
+                k==KEYCODE_DPAD_CENTER||k==KEYCODE_BUTTON_START||k==KEYCODE_SPACE))finishIntro();
+            return true;
+        }
+        if(arena!=null&&arena.key(event))return true;
+        return super.dispatchKeyEvent(event);
+    }
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent event){
+        if(arena!=null&&event.isFromSource(InputDevice.SOURCE_CLASS_JOYSTICK)){
+            if(intro==null)arena.stick(event);return true;
+        }
+        return super.dispatchGenericMotionEvent(event);
+    }
+    static final class Audio {
+        final StageMusic tracks;
+        static final int CONFIRM=0, HIT=1, DAMAGE=2, KICK=3, WIN=4, MOVE=5, GUARD=6,
+            PARRY=7, FULL=8, GATE=9, ALERT=10, QUAKE=11, KO=12, AIR=13, SPECIAL=14;
+        private static final String[] CLIPS={"confirm","punch","damage","kick","victory","move",
+            "guard","parry","ready","gate","alert","quake","defeat","air","titan","smash","blizzard","sky"};
+        boolean enabled=true;
+        Audio(AssetManager assets){tracks=new StageMusic(assets,CLIPS);}
+        void play(int i){play(i,640,1);}
+        void play(int i,float x,float pitch){
+            if(!enabled)return;
+            float pan=Fight.clamp((x-640)/1280,-.42f,.42f);
+            float gain=i==AIR?.23f:i==MOVE?.26f:i==WIN?.78f:i==ALERT?.38f:.58f;
+            float l=gain*(1-Math.max(0,pan)),r=gain*(1+Math.min(0,pan));
+            tracks.play(i,l,r,pitch);
+        }
+        void music(String next){if(enabled)tracks.select(next);else stop();}
+        void stop(){tracks.stop();}
+        void release(){tracks.release();}
+    }
+
+    static final class Arena extends View implements Choreographer.FrameCallback {
+        static final int HOME=0,GUIDE=1,INTRO=2,GAME=3,PAUSE=4,RESULT=5,SELECT=6,ROSTER=7;
+        static final String[] HOME_ROWS={"PLAY","TRAINING","SETTINGS","EXIT"};
+        static final String[] PAUSE_ROWS={"RESUME","RESTART","CONTROLS","MAIN MENU"};
+        static final String[] GUIDE_ROWS={"BUTTON LAYOUT","SOUND","MOTION & RUMBLE","PLAY INTRO","BACK"};
+        static final String[] DISTRICTS={"NEON MARKET","MIDNIGHT TRANSIT","MOONLIT HARBOR","NEON PALACE"};
+        static final String[] NEXT_ROWS={"NEXT STAGE","REPLAY STAGE","MAIN MENU"};
+        static final String[] END_ROWS={"PLAY AGAIN","MAIN MENU"};
+        final Fight f=new Fight();
+        final int[] best=new int[Hero.ALL.length];
+        final Audio audio;
+        DisplayArt display;
+        final Paint loading=new Paint(Paint.ANTI_ALIAS_FLAG);
+        final SharedPreferences prefs;
+        int screen,choice,previous,animation,screenAge,high,stage,menuDevice=Crew.NONE;
+        boolean trainingMode,legacy,shake,disconnected,record;
+        String lastInput="Press a button";
+        boolean cinema;
+        private boolean active;
+        final Crew crew=new Crew();
+        private int latch;
+        final FrameClock pacing=new FrameClock();
+        Arena(Context context,SharedPreferences settings){
+            super(context);setFocusable(true);requestFocus();
+            loading.setTextAlign(Paint.Align.CENTER);loading.setTextSize(26);loading.setColor(0xffffc633);
+            prefs=settings;
+            f.hero=Hero.saved(prefs.getString("hero","ESSA"));
+            for(Hero h:Hero.ALL)best[h.ordinal()]=prefs.getInt(h.scoreKey,0);
+            high=best[f.hero.ordinal()];
+            legacy=prefs.getBoolean("legacy",false);shake=prefs.getBoolean("shake",true);
+            audio=new Audio(context.getAssets());audio.enabled=prefs.getBoolean("sound",true);
+        }
+        void attach(Art art){
+            display=new DisplayArt(this,art);
+            pacing.reset();syncMusic();invalidate();
+        }
+        void resume(){
+            active=true;pacing.reset();
+            Choreographer.getInstance().postFrameCallback(this);syncMusic();
+        }
+        void suspend(){
+            active=false;pause();audio.stop();Choreographer.getInstance().removeFrameCallback(this);
+        }
+        void pause(){
+            if(screen==GAME||screen==INTRO)change(PAUSE);
+            resetControls();
+        }
+        private void resetControls(){
+            crew.clear();latch=0;
+            for(int i=0;i<f.players;i++){
+                Fight h=f.team[i];h.guard=false;h.dx=h.dy=0;h.buffer=0;
+            }
+        }
+        private void syncMusic(){
+            if(display==null||cinema||!active||screen==PAUSE||screen==RESULT||(screen==GUIDE&&previous==PAUSE)){audio.stop();return;}
+            if(screen==HOME)android.util.Log.i("EssaTV","menu ready");
+            audio.music(screen==GAME||screen==INTRO?(f.wave==3?"boss":f.district.track):"menu");
+        }
+        private void change(int next){
+            previous=screen;screen=next;choice=screenAge=0;invalidate();resetControls();syncMusic();
+            report();
+        }
+        private void report(){
+            android.util.Log.i("EssaTV","screen="+screen+" district="+f.district+" wave="+f.wave+
+                " travel="+f.travel+" cleared="+f.won+" score="+f.score+" hp="+f.health+" hero="+f.hero);
+        }
+        private void start(boolean training){
+            pacing.reset();
+            f.district=training?District.MARKET:District.ALL[stage];
+            f.lineup(crew.picks,crew.size);
+            display.load(f.district);
+            f.start(training);
+            change(training?GAME:INTRO);
+        }
+        String[] rows(){
+            switch(screen){
+                case PAUSE:return PAUSE_ROWS;
+                case GUIDE:return GUIDE_ROWS;
+                case RESULT:return f.won&&stage+1<District.ALL.length?NEXT_ROWS:END_ROWS;
+                case SELECT:return DISTRICTS;
+                default:return HOME_ROWS;
+            }
+        }
+        private void back(){
+            switch(screen){
+                case GAME:case INTRO:pause();break;
+                case PAUSE:change(GAME);break;
+                case GUIDE:change(previous);choice=2;break;
+                case SELECT:openRoster(false);break;
+                case ROSTER:change(HOME);choice=trainingMode?1:0;break;
+                case RESULT:change(HOME);break;
+                case HOME:((Activity)getContext()).finish();break;
+            }
+        }
+        private void openRoster(boolean training){
+            if(screen==HOME){crew.reset(menuDevice,f.hero);disconnected=false;}
+            trainingMode=training;
+            change(ROSTER);choice=f.hero.ordinal();
+        }
+        private void confirm(){
+            audio.play(Audio.CONFIRM);
+            switch(screen){
+                case HOME:
+                    if(choice<2)openRoster(choice==1);
+                    else if(choice==2)change(GUIDE);
+                    else back();
+                    break;
+                case ROSTER:
+                    f.hero=crew.picks[0];
+                    prefs.edit().putString("hero",f.hero.name()).apply();
+                    high=best[f.hero.ordinal()];
+                    if(trainingMode)start(true);
+                    else{change(SELECT);choice=stage;}
+                    break;
+                case SELECT:stage=choice;start(false);break;
+                case INTRO:change(GAME);break;
+                case PAUSE:
+                    if(choice==0)change(GAME);
+                    else if(choice==1)start(f.practice);
+                    else if(choice==2)change(GUIDE);
+                    else change(HOME);
+                    break;
+                case GUIDE:
+                    if(choice==0){legacy=!legacy;prefs.edit().putBoolean("legacy",legacy).apply();}
+                    else if(choice==1){audio.enabled=!audio.enabled;prefs.edit().putBoolean("sound",audio.enabled).apply();syncMusic();}
+                    else if(choice==2){shake=!shake;prefs.edit().putBoolean("shake",shake).apply();}
+                    else if(choice==3)((EssaActivity)getContext()).playIntro();
+                    else back();
+                    break;
+                case RESULT:
+                    if(choice==rows().length-1)change(HOME);
+                    else{
+                        if(choice==0&&rows()==NEXT_ROWS)stage++;
+                        start(false);
+                    }
+                    break;
+            }
+        }
+        private void moveCursor(int direction){
+            invalidate();
+            int count=screen==ROSTER?Hero.ALL.length:rows().length;choice=(choice+count+direction)%count;audio.play(Audio.MOVE);
+        }
+        private void pick(int seat,int direction){
+            crew.cycle(seat,direction);screenAge=0;invalidate();choice=crew.picks[0].ordinal();audio.play(Audio.MOVE);
+        }
+        private void rumble(int i){
+            if(!shake)return;
+            InputDevice d=InputDevice.getDevice(crew.ids[i]);
+            if(d==null)return;
+            try{
+                android.os.Vibrator v=d.getVibrator();
+                if(v.hasVibrator())v.vibrate(android.os.VibrationEffect.createOneShot(42,118));
+            }catch(SecurityException ignored){}
+        }
+        void stick(MotionEvent e){
+            if(display==null)return;
+            // A TV may batch a short D-pad tap together with its release.
+            if(screen!=GAME&&screen!=INTRO){
+                for(int i=0;i<e.getHistorySize();i++){
+                    axis(e,Pad.axis(e.getHistoricalAxisValue(MotionEvent.AXIS_X,i),e.getHistoricalAxisValue(MotionEvent.AXIS_HAT_X,i)),
+                        Pad.axis(e.getHistoricalAxisValue(MotionEvent.AXIS_Y,i),e.getHistoricalAxisValue(MotionEvent.AXIS_HAT_Y,i)));
+                }
+            }
+            int slot=crew.seat(e.getDeviceId());
+            if(screen==GAME&&slot>=0){
+                crew.input[slot].triggers(f.team[slot],
+                    Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER),e.getAxisValue(MotionEvent.AXIS_BRAKE)),
+                    Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER),e.getAxisValue(MotionEvent.AXIS_GAS)));
+            }
+            axis(e,Pad.axis(e.getAxisValue(MotionEvent.AXIS_X),e.getAxisValue(MotionEvent.AXIS_HAT_X)),
+                Pad.axis(e.getAxisValue(MotionEvent.AXIS_Y),e.getAxisValue(MotionEvent.AXIS_HAT_Y)));
+        }
+        private void axis(MotionEvent e,float x,float y){
+            int seat=crew.seat(e.getDeviceId());
+            if(screen==GAME||screen==INTRO){
+                if(seat>=0){crew.input[seat].x=x;crew.input[seat].y=y;}
+                return;
+            }
+            if(screen==ROSTER){
+                invalidate();
+                if(seat<0)return;
+                Crew.Input pad=crew.input[seat];
+                if(Math.abs(x)<.3f)pad.latch=0;
+                else if(pad.latch==0&&Math.abs(x)>.55f){pad.latch=x>0?1:-1;pick(seat,pad.latch);}
+                return;
+            }
+            if(Math.abs(y)<.3f)latch=0;
+            else if(latch==0&&Math.abs(y)>.55f){latch=y>0?1:-1;moveCursor(latch);}
+        }
+        boolean key(KeyEvent e){
+            InputDevice device=e.getDevice();
+            boolean sony=device!=null&&(device.getVendorId()==0x054c||device.getName().contains("DualSense")||device.getName().equals("Wireless Controller"));
+            int k=Pad.normalize(e.getKeyCode(),e.getScanCode(),legacy&&sony);
+            boolean pressed=e.getAction()==ACTION_DOWN;
+            if(k==KEYCODE_VOLUME_DOWN||k==KEYCODE_VOLUME_UP||k==KEYCODE_VOLUME_MUTE||k==KEYCODE_HOME)return false;
+            if(display==null)return true;
+            if(pressed&&e.getRepeatCount()>0)return true;
+            int id=e.getDeviceId(),seat=crew.seat(id);
+            boolean accept=k==KEYCODE_BUTTON_A||k==KEYCODE_ENTER||k==KEYCODE_DPAD_CENTER||k==KEYCODE_BUTTON_START;
+            if(pressed&&screen==HOME)menuDevice=id;
+            if((screen==GAME||screen==INTRO)&&seat<0&&k!=KEYCODE_ESCAPE&&k!=KEYCODE_BACK)return true;
+            if(disconnected&&screen!=HOME&&screen!=RESULT){
+                if(pressed&&accept&&seat<0&&crew.vacancy()>=0){
+                    crew.ids[crew.vacancy()]=id;disconnected=crew.vacancy()>=0;
+                    if(!disconnected&&screen==PAUSE)change(GAME);
+                    return true;
+                }
+                if(screen==PAUSE&&pressed&&(k==KEYCODE_BACK||k==KEYCODE_ESCAPE)){change(HOME);return true;}
+                if(screen==PAUSE)return true;
+            }
+            if(screen==ROSTER){
+                invalidate();
+                if(!pressed)return true;
+                if(seat<0){
+                    if(accept&&crew.join(id)){screenAge=0;audio.play(Audio.CONFIRM);}
+                    return true;
+                }
+                if(k==KEYCODE_DPAD_LEFT||k==KEYCODE_A){pick(seat,-1);return true;}
+                if(k==KEYCODE_DPAD_RIGHT||k==KEYCODE_D){pick(seat,1);return true;}
+                if(seat>0){
+                    if(k==KEYCODE_BACK||k==KEYCODE_BUTTON_B)crew.leave(seat);
+                    return true;
+                }
+            }
+            if(pressed){
+                if(screen==GUIDE)lastInput=keyCodeToString(k).replace("KEYCODE_","");
+                if(screen==RESULT&&screenAge<24)return true;
+            }
+            if(k==KEYCODE_BACK||k==KEYCODE_ESCAPE){if(pressed)back();return true;}
+            if(k==KEYCODE_BUTTON_START||k==KEYCODE_P||k==KEYCODE_MENU){
+                if(pressed){if(screen==GAME)pause();else if(screen==PAUSE)change(GAME);else if(screen==GUIDE)back();else confirm();}
+                return true;
+            }
+            if(screen!=GAME){
+                if(!pressed)return true;
+                if(k==KEYCODE_BUTTON_B){back();return true;}
+                if(k==KEYCODE_ENTER||k==KEYCODE_DPAD_CENTER||k==KEYCODE_BUTTON_A||k==KEYCODE_SPACE){confirm();return true;}
+                if(screen==INTRO)return true;
+                if(screen==ROSTER)return true;
+                if(k==KEYCODE_DPAD_UP||k==KEYCODE_W)moveCursor(-1);
+                if(k==KEYCODE_DPAD_DOWN||k==KEYCODE_S)moveCursor(1);
+                return true;
+            }
+            if(seat>=0)crew.input[seat].key(f.team[seat],k,pressed);
+            return true;
+        }
+        void tick(){
+            animation++;screenAge++;
+            if(screen==INTRO&&screenAge>=96){change(GAME);return;}
+            if(screen!=GAME)return;
+            for(int i=0;i<f.players;i++)crew.input[i].apply(f.team[i]);
+            int links=f.linkSound,boxes=f.crateSound;
+            int hits=f.hitSound,hurt=f.damageSound,power=f.specialSound,wave=f.wave;
+            boolean traveling=f.travel,activeTick=f.freeze==0;
+            int guards=f.guards,parries=f.parries,kos=f.defeated,meter=f.power;
+            f.step();
+            if(boxes!=f.crateSound)audio.play(f.crateHits==2?Audio.GATE:Audio.GUARD,f.crateX,1.19f);
+            if(links!=f.linkSound){
+                audio.play(Audio.FULL,f.x,.78f);
+                android.util.Log.i("EssaTV","link players="+f.players);
+            }
+            for(int i=0;i<f.players;i++){
+                Fight h=f.team[i];
+                if(h.fxTicks==11&&activeTick){
+                    if(h.chargedHit||h.action==Fight.KICK)rumble(i);
+                    if(i>0)audio.play(h.action==Fight.PUNCH?Audio.HIT:Audio.KICK,h.fx,1.1f);
+                }
+                if(i>0&&activeTick&&h.action==Fight.BURST&&h.age==0)audio.play(Audio.SPECIAL+h.hero.ordinal(),h.x,1);
+            }
+            if(traveling!=f.travel)report();
+            if(activeTick&&!f.travel){
+                if(f.age==2&&(f.action==Fight.DASH||f.action==Fight.LEAP||f.action==Fight.KICK||f.action==Fight.PUNCH))
+                    audio.play(Audio.AIR,f.x,f.action==Fight.PUNCH?1.3f:.87f);
+                for(Fight.Enemy e:f.foes)if(e.hp>0){
+                    if(e.state==Fight.WINDUP&&e.age==0)audio.play(Audio.ALERT,e.x,e.armored?.75f:1.2f);
+                    if(e.pattern==Fight.SHOCK&&e.state==Fight.STRIKE&&e.age==7)audio.play(Audio.QUAKE,e.x,1);
+                }
+            }
+            if(hits!=f.hitSound)audio.play(f.action==Fight.PUNCH?Audio.HIT:Audio.KICK,f.fx,1+.025f*(f.chain%5));
+            if(kos!=f.defeated)audio.play(Audio.KO,f.fx,1);
+            if(hurt!=f.damageSound)audio.play(Audio.DAMAGE,f.x,1);
+            if(power!=f.specialSound)audio.play(Audio.SPECIAL+f.hero.ordinal(),f.x,1);
+            if(guards!=f.guards)audio.play(Audio.GUARD);
+            if(parries!=f.parries)audio.play(Audio.PARRY);
+            if(meter<100&&f.power==100)audio.play(Audio.FULL);
+            else if(!traveling&&f.travel)audio.play(Audio.GATE);
+            if(wave!=f.wave)syncMusic();
+            if(f.won||f.lost){
+                record=f.score>high;
+                if(record){high=best[f.hero.ordinal()]=f.score;prefs.edit().putInt(f.hero.scoreKey,high).apply();}
+                change(RESULT);audio.play(f.won?Audio.WIN:Audio.DAMAGE);
+            }
+        }
+        @Override public void doFrame(long now){
+            if(!active)return;
+            if(cinema||display==null){Choreographer.getInstance().postFrameCallback(this);return;}
+            int steps=pacing.advance(now,screen==GAME);
+            for(int i=0;i<steps;i++)tick();
+            // Static menus redraw on input. The playfield remains driven by vsync.
+            if(steps>0&&(screen==GAME||screen==INTRO||screenAge<=24||
+                    screen==PAUSE||screen==SELECT||screen==GUIDE))invalidate();
+            Choreographer.getInstance().postFrameCallback(this);
+        }
+        @Override protected void onDraw(Canvas canvas){
+            if(display==null){
+                canvas.drawColor(0xff0b1022);
+                if(!cinema)canvas.drawText("LOADING…",getWidth()/2f,getHeight()/2f,loading);
+                return;
+            }
+            float scale=Math.min(getWidth()/1280f,getHeight()/720f);
+            if(getWidth()*9!=getHeight()*16)canvas.drawColor(Color.BLACK);
+            canvas.save();canvas.translate((getWidth()-1280*scale)/2,(getHeight()-720*scale)/2);
+            canvas.scale(scale,scale);canvas.clipRect(0,0,1280,720);display.draw(canvas);canvas.restore();
+        }
+    }
+}

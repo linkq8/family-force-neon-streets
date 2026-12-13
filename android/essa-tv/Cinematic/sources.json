@@ -1,0 +1,26 @@
+{
+  "provider": "Higgsfield",
+  "model": "Seedance 2.0 Mini",
+  "size": "1280x720",
+  "shots": [
+    {
+      "file": "build/encore/opening.mp4",
+      "job_id": "c962be48-a120-4530-bf38-e73ad4e1d8f2",
+      "seconds": 6,
+      "quoted_credits": 6,
+      "sha256": "7ae158041f297ad2870b26d6ac52f823610eb807cbf2b745becdeb2d4e385436"
+    },
+    {
+      "file": "build/encore/family.mp4",
+      "job_id": "a0b0693e-6ae8-4891-811a-6fb5d6e81b5a",
+      "seconds": 15,
+      "quoted_credits": 15,
+      "sha256": "313cc37698922f91931e82cb93c2474df744c9d7f58eb61cfb563fbaca07a13a"
+    }
+  ],
+  "assembly": "tools/opening.py",
+  "output": "Cinematic/opening.mp4",
+  "original_assembly_sha256": "1d49cd3aafc2d2143733ea089b58ad4e3cd1672910a0b6ebae8d4a10fc055eb9",
+  "sha256": "f65821e94ac2fe1fa2a579fce589f2f4117e73ffd27060e9e6103244747a1c6a",
+  "approved_mix": "title-1213-v3 / Opening.mp4 / B"
+}
