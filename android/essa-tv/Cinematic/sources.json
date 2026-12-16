@@ -21,6 +21,20 @@
   "assembly": "tools/opening.py",
   "output": "Cinematic/opening.mp4",
   "original_assembly_sha256": "1d49cd3aafc2d2143733ea089b58ad4e3cd1672910a0b6ebae8d4a10fc055eb9",
-  "sha256": "f65821e94ac2fe1fa2a579fce589f2f4117e73ffd27060e9e6103244747a1c6a",
-  "approved_mix": "title-1213-v3 / Opening.mp4 / B"
+  "sha256": "35302ea4cfd487500b1270cbb851ebe68e79dcc4ebf3707031c383887a1663e1",
+  "approved_mix": "title-1213-v3 / Opening.mp4 / B",
+  "master": {
+    "source": "6afe56f1571f60e34966f9205fe55b17352fba13:android/essa-tv/Cinematic/opening.mp4",
+    "sha256": "f65821e94ac2fe1fa2a579fce589f2f4117e73ffd27060e9e6103244747a1c6a",
+    "fps": 24
+  },
+  "presentation": {
+    "source": "sundae-1215-v2/intro/Opening60.mp4",
+    "fps": 60,
+    "frames": 1260,
+    "seconds": 21,
+    "audio_packets_sha256": "afef239c9ad7c249d2d6aae3c09cdfabbb4a7f890c8bdd3d85d7282a0975657e",
+    "method": "Motion-compensated interpolation with scene-change detection and mild luma sharpening. AAC stream copied from approved mix B.",
+    "filter": "tpad=stop_mode=clone:stop_duration=0.17,minterpolate=fps=60:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:me=epzs:mb_size=16:search_param=24:vsbmc=1:scd=fdiff:scd_threshold=14,trim=end_frame=1260,unsharp=5:5:0.37:3:3:0,format=yuv420p"
+  }
 }

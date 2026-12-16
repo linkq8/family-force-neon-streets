@@ -1,6 +1,6 @@
 buffers  { size_kb:  32768 fill_policy: RING_BUFFER }
 buffers  { size_kb:  8192 fill_policy: RING_BUFFER }
-duration_ms:  85000
+duration_ms:  355000
 write_into_file: true
 file_write_period_ms: 2000
 flush_period_ms: 4000

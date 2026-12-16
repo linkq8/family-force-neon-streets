@@ -17,7 +17,10 @@ final class Redraw {
             dx=window.left*sample-pivot;feet=y;height=span;
         }
     }
-    private final Pose[] essa=new Pose[StrikeMotion.COUNT+2];
+    private final Pose[] essa=new Pose[StrikeMotion.COUNT];
+    private final Bitmap[] strides=new Bitmap[4];
+    private static final int COLS=16,ROWS=24;
+    private final float[] joints=new float[2*(COLS+1)*(ROWS+1)];
     private final Pose[][] foes=new Pose[3][12];
     // Source pixels in the sampled guard pages, independent of the old actor assets.
     private final Rect[] heads={new Rect(110,89,206,185),new Rect(80,67,189,176),new Rect(93,62,179,148)};
@@ -49,8 +52,12 @@ final class Redraw {
         essa[13]=new Pose(near,1110,1580,1314,653,581);
         essa[14]=new Pose(far,548,1160,843,671,615);
         essa[15]=new Pose(far,1640,2172,1876,671,615);
-        essa[StrikeMotion.COUNT]=new Pose(near,1632,2172,1803,654,581);
-        essa[StrikeMotion.COUNT+1]=new Pose(far,1164,1616,1325,671,615);
+        for(int n=0;n<4;n++){
+            Pose pose=essa[12+n];
+            Rect r=pose.window;
+            strides[n]=Bitmap.createBitmap(pose.page,r.left,r.top,r.width(),r.height());
+            strides[n].prepareToDraw();
+        }
         row(essa,StrikeMotion.SHORT,load(files,"Strikes/Essa-strike-v1",2),558,
             556,1120,1510,330,645,803,644,1263,642,1708,642);
         row(essa,StrikeMotion.WIND,load(files,"Strikes/Essa-box-v1",2),563,
@@ -90,21 +97,54 @@ final class Redraw {
         ink.setAlpha(opacity);c.drawBitmap(pose.page,pose.window,dest,ink);
         c.restoreToCount(save);
     }
+    // The weight-bearing boot travels back at ground speed. During passing,
+    // lower the free knee and boot independently of the support leg and head.
+    private void stride(Canvas c,Fight f,int alpha){
+        int key=MarketMotion.heroStep(Hero.ESSA,f.walk,f.face),index=key-12;
+        Pose pose=essa[key];
+        float scale=211f/pose.height;
+        float time=f.walk-index*.25f;
+        if(time>.5f)time-=1;
+        boolean passing=(index&1)!=0;
+        float rise=.46f*MarketMotion.lift(f.walk);
+        int at=0;
+        for(int j=0;j<=ROWS;j++){
+            float y=(724f*j/ROWS-pose.feet)*scale;
+            float lower=Fight.clamp((y+104)/98,0,1);
+            float weight=lower*lower*(3-2*lower);
+            for(int i=0;i<=COLS;i++){
+                float x=(pose.dx+2f*pose.window.width()*i/COLS)*scale;
+                float swing=passing?Fight.clamp((x-4)/19,0,1):0;
+                float side=Fight.clamp(x/21,-1,1);
+                // At the broad far contact the heel is 15 px farther out
+                // than on the opposite source. Close the stride from the hip.
+                float travel=Fight.clamp(time*168,-13,13);
+                float advance=passing?weight*(travel*(swing*1.15f-1)-swing*3):
+                    -weight*(travel*.62f+side*((index==2?13:1)+Math.abs(travel)*.36f));
+                float drop=swing*Fight.clamp((y+107)/54,0,1)*(index==1?13:16);
+                joints[at++]=x+advance;
+                joints[at++]=y+drop-rise*(1-weight);
+            }
+        }
+        c.save();c.translate(f.x,f.y-f.z);c.scale(f.face,1);
+        ink.setAlpha(alpha);
+        c.drawBitmapMesh(strides[index],COLS,ROWS,joints,0,null,0,ink);
+        c.restore();
+    }
     void fighter(Canvas c,Fight f,int alpha){
         int t=f.age,key=0;
         float x=f.x,y=f.y-f.z,h=211;
         switch(f.action){
             case Fight.FREE:
                 if(f.moving){
-                    key=MarketMotion.heroStep(f.hero,f.walk,f.face);
-                    y-=MarketMotion.lift(f.walk);
+                    stride(c,f,alpha);return;
                 }
                 else h+=1.35f*(float)Math.sin(f.clock*.092);
                 break;
             case Fight.PUNCH:
             case Fight.KICK:
             case Fight.LEAP:
-                key=StrikeMotion.key(f.action,t,true);
+                key=f.air&&t>=11&&t<=23?(t<15?StrikeMotion.DRIVE:StrikeMotion.CROSS):StrikeMotion.key(f.action,t,true);
                 x+=StrikeMotion.shift(f);
                 break;
             case Fight.BLOCK:key=4;break;

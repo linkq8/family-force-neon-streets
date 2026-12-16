@@ -46,6 +46,12 @@ final class MarketProbe {
             Crew.Input pad=v.crew.input[i];
             Fight h=leader.team[i];
             if(leader.travel){pad.x=1;pad.y=0;continue;}
+            if(leader.sundae()&&leader.bossWave()){
+                Fight.Enemy boss=leader.foes[0];
+                boolean block=boss.state==Fight.WINDUP&&boss.wind-boss.age<=22||boss.state==Fight.STRIKE&&boss.age<9;
+                pad.key(h,KEYCODE_BUTTON_L1,block);
+                if(block)continue;
+            }
             if(h.action!=Fight.FREE||leader.transition>0||h.health<=0)continue;
             Fight.Enemy foe=null;
             for(Fight.Enemy e:leader.foes)if(e.hp>0&&(foe==null||Math.abs(e.x-h.x)<Math.abs(foe.x-h.x)))foe=e;
@@ -71,6 +77,7 @@ final class MarketProbe {
         final int first,underruns,firstVoice;
         final long zero;
         final StringBuilder rows=new StringBuilder("elapsed_ns,wave,audio_frames,underruns,fx_count,current_track,source_frame\n");
+        boolean sundae;
         int last,stops,changes,fx,market,boss;
         double worst,rate;
         long when;
@@ -94,8 +101,8 @@ final class MarketProbe {
                 offset=active<0?-1:head[active]/2;
                 fx=voice.getInt(bus)-firstVoice;
             }
-            if(active==1)market++;
-            if(active==5)boss++;
+            if(active==(sundae?6:1))market++;
+            if(active==(sundae?7:5))boss++;
             if(elapsed>500_000_000L)worst=Math.max(worst,Math.abs(cursor/48.0-elapsed/1e6));
             rows.append(elapsed).append(',').append(wave).append(',').append(cursor).append(',')
                 .append(track.getUnderrunCount()-underruns).append(',').append(fx).append(',')

@@ -20,6 +20,8 @@ final class Art {
     final Bitmap market,shadow;
     private final HeroArt family;
     Bitmap street;
+    private final Bitmap bazaar,promenade;
+    final SundaeArt sundae;
     final Bitmap[] previews=new Bitmap[District.ALL.length];
     private District loaded;
     final Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG|Paint.ANTI_ALIAS_FLAG);
@@ -44,10 +46,11 @@ final class Art {
         c.restoreToCount(save);
     }
     void portrait(Canvas c,int type,RectF bounds){
+        if(loaded==District.SUNDAE){sundae.portrait(c,type,bounds);return;}
         if(loaded==District.MARKET){marketBadge(c,type,bounds);return;}
         int save=c.save();
         c.scale(-1,1,bounds.centerX(),bounds.centerY());
-        c.drawBitmap(robots[type][0][0].sheet,HEADS[loaded.ordinal()][type],bounds,paint);
+        c.drawBitmap(robots[type][0][0].sheet,HEADS[loaded.legacyRank()][type],bounds,paint);
         c.restoreToCount(save);
     }
     private final Frame[] spark;
@@ -63,6 +66,11 @@ final class Art {
         }
         // Keep every possible partner ready before the first input or family attack.
         for(Hero h:Hero.ALL)family.select(h);
+        // This constructor runs on the art worker. Both campaign entries
+        // must be ready before the picker can start the first frame.
+        bazaar=marketStreet();
+        promenade=bitmap(District.SUNDAE.asset);
+        sundae=new SundaeArt(assets,promenade);
         select(District.MARKET,Hero.ESSA);
     }
     void warm(Hero h){family.select(h);}
@@ -70,8 +78,8 @@ final class Art {
         family.select(hero);
         if(loaded==district)return;
         try{
-            street=district==District.MARKET?marketStreet():bitmap(district.asset);
-            loadFoes(district);
+            street=district==District.MARKET?bazaar:district==District.SUNDAE?promenade:bitmap(district.asset);
+            if(district!=District.SUNDAE)loadFoes(district);
             loaded=district;
         }catch(IOException e){throw new IllegalStateException(district.title,e);}
     }
@@ -152,7 +160,12 @@ final class Art {
         enemy(c,e,clock,255);
     }
     private void enemy(Canvas c,Fight.Enemy e,int clock,int alpha){
-        if(loaded==District.MARKET){redraw.enemy(c,e,clock,alpha);return;}
+        if(loaded==District.SUNDAE){sundae.draw(c,e,clock,alpha);return;}
+        if(loaded==District.MARKET){
+            c.save();c.translate(0,-e.z);
+            if(e.state==Fight.THROWN)c.rotate(-360*e.age*e.face/29f,e.x,e.y-95);
+            redraw.enemy(c,e,clock,alpha);c.restore();return;
+        }
         int row=0;float phase=(clock%51)/51f;
         switch(e.state){
             case Fight.READY:if(e.moving){row=1;phase=e.walk;}break;

@@ -111,7 +111,7 @@ final class Encore {
         }else{
             int frame=t<5?0:t<11?1:t<21?2:0;
             float thrust=MarketMotion.pulse(t,8,12,21);
-            draw(c,f.hero,f.x+12*f.face*thrust,f.y,size,f.face,alpha,frame,true);
+            draw(c,f.hero,f.x+12*f.face*thrust,f.y-f.z,size,f.face,alpha,frame,true);
         }
         return true;
     }

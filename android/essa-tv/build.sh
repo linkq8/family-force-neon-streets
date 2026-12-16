@@ -20,7 +20,7 @@ javac --release 11 -encoding UTF-8 -cp "$jar" -d "$out/classes" src/*.java
 key="$HOME/.android/debug.keystore"
 if [[ ! -e "$key" ]]; then key="$PWD/build/debug.keystore"; fi
 [[ -f "$key" ]] || { echo "Existing TV update key required" >&2; exit 1; }
-apk=build/FamilyForce-Neon-2.2.0.apk
+apk=build/FamilyForce-Neon-2.3.0.apk
 "$tools/apksigner" sign --ks "$key" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$apk" "$out/align.apk"
 "$tools/apksigner" verify "$apk"
 shasum -a 256 "$apk"

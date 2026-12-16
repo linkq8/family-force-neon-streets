@@ -16,40 +16,37 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
     private Arena arena;
     private InputManager manager;
     private FrameLayout root;
-    private VideoView intro;
+    private OpeningPlayer intro;
+    private boolean artRequested;
     private TextView skip;
 
     private void playIntro(){
         if(intro!=null)return;
         try {
 
-            arena.cinema=true;arena.audio.stop();arena.resetControls();
-            VideoView view=new VideoView(this);intro=view;
-            view.setBackgroundColor(Color.BLACK);
+            arena.cinema=true;arena.restartFrames();arena.audio.stop();arena.resetControls();
+            OpeningPlayer view=new OpeningPlayer(this,getAssets(),arena.audio.enabled,this::finishIntro);
+            intro=view;
             root.addView(view,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
             skip=new TextView(this);
             skip.setText("  ✕   SKIP  ");skip.setTextColor(Color.WHITE);skip.setTextSize(16);
             skip.setBackgroundColor(0xb0091024);
             FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.BOTTOM);
             lp.setMargins(0,0,66,42);root.addView(skip,lp);
-            view.setOnPreparedListener(mp->{
-                if(intro!=view)return;
-                view.setBackgroundColor(Color.TRANSPARENT);
-                if(!arena.audio.enabled)mp.setVolume(0,0);
-                view.start();
-            });
-            view.setOnCompletionListener(mp->{if(view==intro)finishIntro();});
-            view.setOnErrorListener((mp,what,extra)->{if(view==intro)finishIntro();return true;});
-            view.setVideoURI(android.net.Uri.parse("android.resource://"+getPackageName()+"/"+getResources().getIdentifier("opening","raw",getPackageName())));
-            view.postDelayed(()->{if(view==intro&&!view.isPlaying())finishIntro();},6000);
+            view.open(android.net.Uri.parse("android.resource://"+getPackageName()+"/"+
+                    getResources().getIdentifier("opening","raw",getPackageName())));
         }catch(Exception ex){android.util.Log.w("EssaTV","Opening skipped",ex);finishIntro();}
     }
     private void finishIntro(){
         if(intro!=null){
-            VideoView old=intro;intro=null;old.stopPlayback();root.removeView(old);
+            OpeningPlayer old=intro;intro=null;old.close();root.removeView(old);
         }
         if(skip!=null){root.removeView(skip);skip=null;}
-        arena.cinema=false;arena.invalidate();arena.requestFocus();arena.pacing.reset();arena.syncMusic();
+        arena.cinema=false;arena.invalidate();arena.requestFocus();arena.syncMusic();
+        if(arena.active){
+            requestArtOnce();
+            arena.restartFrames();
+        }
     }
     @Override public void onCreate(Bundle bundle){
         super.onCreate(bundle);
@@ -63,7 +60,11 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
         arena=new Arena(this,getSharedPreferences("arcade",MODE_PRIVATE));
         root=new FrameLayout(this);root.setBackgroundColor(Color.BLACK);root.addView(arena);setContentView(root);
         playIntro();
-        // Decode the game in parallel with the intro, never in a frame callback.
+    }
+    private void requestArtOnce(){
+        if(artRequested||arena.cinema||isFinishing()||isDestroyed())return;
+        artRequested=true;
+        arena.audio.tracks.prepare();
         AssetManager assets=getAssets();
         new Thread(()->{
             try{
@@ -76,7 +77,7 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
         },"Arcade art").start();
     }
     @Override public void onResume(){
-        super.onResume();manager.registerInputDeviceListener(this,null);arena.resume();
+        super.onResume();manager.registerInputDeviceListener(this,null);arena.resume();requestArtOnce();
     }
     @Override public void onPause(){
         manager.unregisterInputDeviceListener(this);arena.suspend();finishIntro();super.onPause();
@@ -124,18 +125,19 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             float l=gain*(1-Math.max(0,pan)),r=gain*(1+Math.min(0,pan));
             tracks.play(i,l,r,pitch);
         }
-        void music(String next){if(enabled)tracks.select(next);else stop();}
+        void music(String next){if(next.equals("menu"))tracks.intensity(0);if(enabled)tracks.select(next);else stop();}
         void stop(){tracks.stop();}
         void release(){tracks.release();}
     }
 
-    static final class Arena extends View implements Choreographer.FrameCallback {
+    static class Arena extends View implements Choreographer.FrameCallback {
         static final int HOME=0,GUIDE=1,INTRO=2,GAME=3,PAUSE=4,RESULT=5,SELECT=6,ROSTER=7;
         static final String[] HOME_ROWS={"PLAY","TRAINING","SETTINGS","EXIT"};
         static final String[] PAUSE_ROWS={"RESUME","RESTART","CONTROLS","MAIN MENU"};
         static final String[] GUIDE_ROWS={"BUTTON LAYOUT","SOUND","MOTION & RUMBLE","PLAY INTRO","BACK"};
-        static final String[] DISTRICTS={"NEON MARKET","MIDNIGHT TRANSIT","MOONLIT HARBOR","NEON PALACE"};
+        static final String[] DISTRICTS={"NEON MARKET","SUNDAE PALACE","MIDNIGHT TRANSIT","MOONLIT HARBOR","NEON PALACE"};
         static final String[] NEXT_ROWS={"NEXT STAGE","REPLAY STAGE","MAIN MENU"};
+        static final String[] RETRY_ROWS={"RETRY CHECKPOINT","MAIN MENU"};
         static final String[] END_ROWS={"PLAY AGAIN","MAIN MENU"};
         final Fight f=new Fight();
         final int[] best=new int[Hero.ALL.length];
@@ -163,11 +165,16 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
         }
         void attach(Art art){
             display=new DisplayArt(this,art);
-            pacing.reset();syncMusic();invalidate();
+            restartFrames();syncMusic();invalidate();
+        }
+        void restartFrames(){
+            pacing.reset();
+            Choreographer frames=Choreographer.getInstance();
+            frames.removeFrameCallback(this);
+            if(active&&!cinema&&display!=null)frames.postFrameCallback(this);
         }
         void resume(){
-            active=true;pacing.reset();
-            Choreographer.getInstance().postFrameCallback(this);syncMusic();
+            active=true;restartFrames();syncMusic();
         }
         void suspend(){
             active=false;pause();audio.stop();Choreographer.getInstance().removeFrameCallback(this);
@@ -185,10 +192,13 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
         private void syncMusic(){
             if(display==null||cinema||!active||screen==PAUSE||screen==RESULT||(screen==GUIDE&&previous==PAUSE)){audio.stop();return;}
             if(screen==HOME)android.util.Log.i("EssaTV","menu ready");
-            audio.music(screen==GAME||screen==INTRO?(f.wave==3?"boss":f.district.track):"menu");
+            audio.music(screen==GAME||screen==INTRO?(f.song()):"menu");
         }
         private void change(int next){
-            previous=screen;screen=next;choice=screenAge=0;invalidate();resetControls();syncMusic();
+            previous=screen;screen=next;choice=screenAge=0;invalidate();resetControls();
+            if(next==RESULT&&active&&audio.enabled)
+                audio.tracks.finish(f.won?Audio.WIN:Audio.DAMAGE,f.won?.78f:.58f);
+            else syncMusic();
             report();
         }
         private void report(){
@@ -207,7 +217,7 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             switch(screen){
                 case PAUSE:return PAUSE_ROWS;
                 case GUIDE:return GUIDE_ROWS;
-                case RESULT:return f.won&&stage+1<District.ALL.length?NEXT_ROWS:END_ROWS;
+                case RESULT:return f.lost&&f.checkpoint>0?RETRY_ROWS:f.won&&stage+1<District.ALL.length?NEXT_ROWS:END_ROWS;
                 case SELECT:return DISTRICTS;
                 default:return HOME_ROWS;
             }
@@ -261,6 +271,7 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
                 case RESULT:
                     if(choice==rows().length-1)change(HOME);
                     else{
+                        if(rows()==RETRY_ROWS){pacing.reset();f.retry();change(INTRO);break;}
                         if(choice==0&&rows()==NEXT_ROWS)stage++;
                         start(false);
                     }
@@ -381,10 +392,12 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             if(screen!=GAME)return;
             for(int i=0;i<f.players;i++)crew.input[i].apply(f.team[i]);
             int links=f.linkSound,boxes=f.crateSound;
+            int prize=f.prize;
             int hits=f.hitSound,hurt=f.damageSound,power=f.specialSound,wave=f.wave;
             boolean traveling=f.travel,activeTick=f.freeze==0;
             int guards=f.guards,parries=f.parries,kos=f.defeated,meter=f.power;
             f.step();
+            if(prize>1&&f.prize==0&&!f.travel)audio.play(Audio.CONFIRM,f.crateX,1.2f);
             if(boxes!=f.crateSound)audio.play(f.crateHits==2?Audio.GATE:Audio.GUARD,f.crateX,1.19f);
             if(links!=f.linkSound){
                 audio.play(Audio.FULL,f.x,.78f);
@@ -394,7 +407,7 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
                 Fight h=f.team[i];
                 if(h.fxTicks==11&&activeTick){
                     if(h.chargedHit||h.action==Fight.KICK)rumble(i);
-                    if(i>0)audio.play(h.action==Fight.PUNCH?Audio.HIT:Audio.KICK,h.fx,1.1f);
+                    if(i>0)audio.play(h.action==Fight.PUNCH?Audio.HIT:Audio.KICK,h.fx,h.impactPitch());
                 }
                 if(i>0&&activeTick&&h.action==Fight.BURST&&h.age==0)audio.play(Audio.SPECIAL+h.hero.ordinal(),h.x,1);
             }
@@ -403,11 +416,13 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
                 if(f.age==2&&(f.action==Fight.DASH||f.action==Fight.LEAP||f.action==Fight.KICK||f.action==Fight.PUNCH))
                     audio.play(Audio.AIR,f.x,f.action==Fight.PUNCH?1.3f:.87f);
                 for(Fight.Enemy e:f.foes)if(e.hp>0){
+                    if(f.sundae()&&e.state==Fight.ENTRY&&e.age==e.wind-1)
+                        audio.play(e.boss?Audio.QUAKE:Audio.GUARD,e.x,e.boss?.8f:1.3f);
                     if(e.state==Fight.WINDUP&&e.age==0)audio.play(Audio.ALERT,e.x,e.armored?.75f:1.2f);
                     if(e.pattern==Fight.SHOCK&&e.state==Fight.STRIKE&&e.age==7)audio.play(Audio.QUAKE,e.x,1);
                 }
             }
-            if(hits!=f.hitSound)audio.play(f.action==Fight.PUNCH?Audio.HIT:Audio.KICK,f.fx,1+.025f*(f.chain%5));
+            if(hits!=f.hitSound)audio.play(f.action==Fight.PUNCH?Audio.HIT:Audio.KICK,f.fx,f.impactPitch());
             if(kos!=f.defeated)audio.play(Audio.KO,f.fx,1);
             if(hurt!=f.damageSound)audio.play(Audio.DAMAGE,f.x,1);
             if(power!=f.specialSound)audio.play(Audio.SPECIAL+f.hero.ordinal(),f.x,1);
@@ -416,15 +431,29 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             if(meter<100&&f.power==100)audio.play(Audio.FULL);
             else if(!traveling&&f.travel)audio.play(Audio.GATE);
             if(wave!=f.wave)syncMusic();
+            float level=0;
+            if(f.enhanced()&&!f.travel){
+                level=.02f+(f.wave>=3?.08f:0);
+                for(Fight.Enemy e:f.foes)if(e.state==Fight.WINDUP||e.state==Fight.STRIKE)level+=.075f;
+                for(int i=0;i<f.players;i++){
+                    Fight h=f.team[i];
+                    if(h.health>0&&h.health*10<h.hero.hp*3){level+=.12f;break;}
+                }
+                if(f.bossWave()){
+                    int phase=Sundae.phase(f.foes[0]);
+                    level=phase==3?.56f:phase==2?.27f:.09f;
+                }
+            }
+            audio.tracks.intensity(level);
             if(f.won||f.lost){
                 record=f.score>high;
                 if(record){high=best[f.hero.ordinal()]=f.score;prefs.edit().putInt(f.hero.scoreKey,high).apply();}
-                change(RESULT);audio.play(f.won?Audio.WIN:Audio.DAMAGE);
+                change(RESULT);
             }
         }
         @Override public void doFrame(long now){
             if(!active)return;
-            if(cinema||display==null){Choreographer.getInstance().postFrameCallback(this);return;}
+            if(cinema||display==null)return;
             int steps=pacing.advance(now,screen==GAME);
             for(int i=0;i<steps;i++)tick();
             // Static menus redraw on input. The playfield remains driven by vsync.

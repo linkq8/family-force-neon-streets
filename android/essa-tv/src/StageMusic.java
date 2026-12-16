@@ -19,6 +19,7 @@ final class StageMusic implements Runnable {
     private final AssetManager assets;
     private final String[] clips;
     private final MixBus bus;
+    void intensity(float intensity){bus.intensity=intensity;}
     private final Thread worker;
     private volatile boolean closing;
     private volatile AudioTrack sink;
@@ -31,7 +32,10 @@ final class StageMusic implements Runnable {
     StageMusic(AssetManager assets,String[] clips){
         this.assets=assets;this.clips=clips;
         bus=new MixBus(clips.length);
-        worker=new Thread(this,"Arcade output");worker.start();
+        worker=new Thread(this,"Arcade output");
+    }
+    synchronized void prepare(){
+        if(!closing&&worker.getState()==Thread.State.NEW)worker.start();
     }
     private ShortBuffer read(String file,int offset)throws IOException{
         try(InputStream in=assets.open(file,AssetManager.ACCESS_STREAMING)){
@@ -47,13 +51,17 @@ final class StageMusic implements Runnable {
         }
     }
     void select(String name){
+        prepare();
         if(name.equals(requested))return;
         requested=name;bus.select(name);LockSupport.unpark(worker);
         if(Log.isLoggable("ArcadeMix",Log.DEBUG))Log.d("ArcadeMix","music "+name);
     }
     void play(int id,float l,float r,float pitch){
-        bus.trigger(id,l,r,pitch);LockSupport.unpark(worker);
+        prepare();bus.trigger(id,l,r,pitch);LockSupport.unpark(worker);
         if(Log.isLoggable("ArcadeMix",Log.DEBUG))Log.d("ArcadeMix",clips[id]+" "+l+" "+r+" "+pitch);
+    }
+    void finish(int id,float gain){
+        prepare();requested=null;bus.finish(id,gain);LockSupport.unpark(worker);
     }
     void stop(){
         if(requested!=null&&Log.isLoggable("ArcadeMix",Log.DEBUG))Log.d("ArcadeMix","music stop");
@@ -72,7 +80,7 @@ final class StageMusic implements Runnable {
         // Reserve capacity for slow devices but don't queue that entire capacity
         // ahead of new hits. The audio service enforces the route's minimum.
         if(output.getState()==AudioTrack.STATE_INITIALIZED)
-            output.setBufferSizeInFrames(3*MixBus.FRAMES);
+            output.setBufferSizeInFrames(MixBus.OutputWindow.TARGET);
         return output;
     }
     @Override public void run(){
@@ -81,6 +89,8 @@ final class StageMusic implements Runnable {
                 ShortBuffer b=read(clips[i]+".wav",44);
                 bus.clips[i]=new short[b.remaining()];b.get(bus.clips[i]);
             }
+            bus.stems[0]=read("Sundae/pulse.pcm",0);
+            bus.stems[1]=read("Sundae/duet.pcm",0);
             for(int i=0;i<MixBus.SONGS.length&&!closing;i++)
                 bus.songs[i]=read(MixBus.SONGS[i]+".pcm",0);
         }catch(IOException ex){Log.e("EssaTV","Missing audio data",ex);return;}
@@ -90,6 +100,7 @@ final class StageMusic implements Runnable {
         while(!closing){
             sink=null;
             boolean playing=false;
+            MixBus.OutputWindow window=new MixBus.OutputWindow();
             int previousUnderruns=0,checks=0;
             try{
                 while(!closing){
@@ -103,8 +114,13 @@ final class StageMusic implements Runnable {
                         previousUnderruns=sink.getUnderrunCount();
                         Log.i("EssaTV","Output connected 48000 stereo");
                     }
-                    if(!playing){sink.play();playing=true;}
                     int pos=0;
+                    if(!playing){
+                        // Prime the device before it starts pulling stereo samples.
+                        pos=sink.write(block,0,block.length,AudioTrack.WRITE_NON_BLOCKING);
+                        if(pos<0)throw new IllegalStateException("prime "+pos);
+                        sink.play();playing=true;
+                    }
                     long stalled=0;
                     while(pos<block.length&&!closing){
                         int n=sink.write(block,pos,block.length-pos,AudioTrack.WRITE_NON_BLOCKING);
@@ -124,11 +140,9 @@ final class StageMusic implements Runnable {
                     // actually starves. Never reopen or flush to change latency.
                     if(++checks>=25){
                         int current=sink.getUnderrunCount();
-                        if(current>previousUnderruns){
-                            int desired=Math.min(sink.getBufferCapacityInFrames(),
-                                sink.getBufferSizeInFrames()+MixBus.FRAMES);
-                            sink.setBufferSizeInFrames(desired);
-                        }
+                        int size=sink.getBufferSizeInFrames();
+                        int desired=window.adjust(size,sink.getBufferCapacityInFrames(),current>previousUnderruns);
+                        if(desired!=size)sink.setBufferSizeInFrames(desired);
                         previousUnderruns=current;checks=0;
                     }
                 }

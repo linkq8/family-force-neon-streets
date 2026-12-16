@@ -5,6 +5,8 @@ final class Fight {
     static final int FREE=0, PUNCH=1, KICK=2, LEAP=3, DASH=4, BURST=5, BLOCK=6, HURT=7, DOWN=8;
     static final int QUICK=9, LINK=10;
     static final int READY=0, WINDUP=1, STRIKE=2, RECOIL=3, FALL=4;
+    static final int ENTRY=5, HELD=6, THROWN=7;
+    static final int CHILL=3, REACH=4, FIST=5, FROST=6;
     static final int NORMAL=0, RUSH=1, SHOCK=2;
     // Show the jump prompt when a leap started on this tick clears contact at age 8.
     static final int JUMP_CUE=19;
@@ -14,24 +16,53 @@ final class Fight {
     static final String[] NAMES={"APPROACH","PINCER","PRESSURE","BOSS"};
     static final class Enemy {
         float x,y,walk,velocity,launch,end;
-        int pattern,trail,trailDelay;
+        int pattern,trail,trailDelay,casts,victims;
+        Fight thrower;
+        float z;
+        boolean duet;
+        int reach(){
+            if(pattern==REACH)return 248;
+            if(pattern==CHILL)return 172;
+            if(pattern==FIST)return duet?750:318;
+            if(pattern==FROST)return 750;
+            return armored?198:boss?165:140;
+        }
+        int depth(){return pattern==REACH?37:pattern==CHILL?53:pattern>=FIST?54:armored?60:49;}
         int ice,hp,max,face,state,age,wait,wind;
         boolean boss,moving,armored;
         int type;
         void spawn(float px,float py,int health,boolean big,int delay){
             x=px; y=py; hp=max=trail=health;trailDelay=pattern=0;launch=end=px; boss=big; wait=delay;
-            ice=0; state=READY; age=0; armored=false; velocity=walk=0; moving=false; face=px>640?-1:1;
+            ice=casts=victims=0;z=0;thrower=null;duet=false;state=READY; age=0; armored=false; velocity=walk=0; moving=false; face=px>640?-1:1;
         }
         boolean visible(){return max>0 && (hp>0 || age<56);}
     }
+    final Sundae court=new Sundae();
     final Enemy[] foes;
+    boolean sundae(){return district==District.SUNDAE&&!practice;}
+    boolean enhanced(){return market()||sundae();}
+    int totalFoes(){return sundae()?26+6*(players-1):market()?8:6;}
+    boolean bossWave(){return wave==district.waves()-1;}
+    String song(){return bossWave()?(sundae()?"boss_sundae":"boss"):district.track;}
+    int top(){return sundae()?530:438;}
+    int bottom(){return sundae()?660:625;}
+    int sync,checkpoint,bank,bankKills,bankPerfect,bankChain;
+    private boolean teamCharge;
+    private static final int[] TEAM_HIT={0,0,0,126,0,100,111,0,0,95,92,0,105};
+    private static final int[] TEAM_REACH={0,0,0,600,0,620,690,0,0,680,780,0,730};
+    int combo,finish,counter,slow,tap,prior,tapLife,linkKind;
+    boolean blitz,air;
+    Enemy grab;
+    private void clearMoves(){
+        grab=null;combo=finish=counter=slow=tap=prior=tapLife=linkKind=0;blitz=air=false;
+    }
     final Fight[] team;
     final Fight lead;
     int players=1, linkTime, linkSound, assists;
     Fight helper, partner;
     boolean quick, linked;
     Fight(){
-        foes=new Enemy[]{new Enemy(),new Enemy()};
+        foes=new Enemy[]{new Enemy(),new Enemy(),new Enemy(),new Enemy(),new Enemy()};
         lead=this;team=new Fight[4];team[0]=this;
     }
     private Fight(Fight parent){
@@ -61,10 +92,10 @@ final class Fight {
         return n;
     }
     private void resetHero(boolean training,int slot){
-        practice=training;district=lead.district;phaseTwo=false;
+        clearMoves();practice=training;district=lead.district;phaseTwo=false;
         linkTime=assists=rest=freeze=0;linked=quick=kickFinish=false;partner=null;
         won=lost=moving=guard=travel=false;score=clock=chain=bestChain=comboTime=parry=invincible=0;
-        power=training?100:0;trailDelay=0;health=healthTrail=hero.hp;
+        sync=enhanced()?45:0;power=training?100:sundae()?70:0;trailDelay=0;health=healthTrail=hero.hp;
         stepCooldown=action=buffer=age=duration=expiry=punchCount=fxTicks=0;
         x=322-slot*66;y=slot==0?538:slot==1?462:slot==2?608:524;
         walk=z=dx=dy=0;face=1;
@@ -72,33 +103,41 @@ final class Fight {
     // One full meter solo summons a guest. Local teammates share the cost equally.
     boolean linkReady(){
         if(health<=0||lead.linkTime>0||lead.transition>0)return false;
-        if(lead.activeCount()==1)return power>=100;
-        if(power<50)return false;
+        boolean charged=enhanced()&&sync==100;
+        if(lead.activeCount()==1)return charged||power>=100;
+        if(!charged&&power<50)return false;
         for(int i=0;i<lead.players;i++){
             Fight h=team[i];
-            if(h!=this&&h.health>0&&h.power>=50&&(h.action==FREE||h.action==BLOCK))return true;
+            if(h!=this&&h.health>0&&(charged||h.power>=50)&&(h.action==FREE||h.action==BLOCK))return true;
         }
         return false;
     }
     private void link(){
         if(!linkReady())return;
+        boolean charged=enhanced()&&sync==100;
         Fight ally=null;
         for(int i=0;i<lead.players;i++){
             Fight h=team[i];
-            if(h!=this&&h.health>0&&h.power>=50&&(h.action==FREE||h.action==BLOCK)){ally=h;break;}
+            if(h!=this&&h.health>0&&(charged||h.power>=50)&&(h.action==FREE||h.action==BLOCK)){ally=h;break;}
         }
         if(ally==null){
 
             ally=lead.helper;
-            ally.hero=Hero.ALL[(hero.ordinal()+1)%4];
+            ally.hero=Hero.ALL[(hero.ordinal()+1+(enhanced()?wave%3:0))%4];
             ally.resetHero(practice,0);
             ally.x=clamp(x-face*102,90,1190);ally.y=y>525?y-55:y+55;
             ally.face=face;
-            power-=100;
-        }else{power-=50;ally.power-=50;}
+            if(!charged)power-=100;
+        }else if(charged)ally.power=Math.min(100,ally.power+15);
+        else{power-=50;ally.power-=50;}
+        if(charged)sync=0;
+        teamCharge=ally.teamCharge=charged;
         lead.partner=ally;lead.linkTime=38;lead.linkSound++;lead.assists++;
         beginLink();ally.beginLink();
-        lead.say("FAMILY FORCE",38);
+        int pair=(1<<hero.ordinal())|(1<<ally.hero.ordinal());
+        linkKind=ally.linkKind=pair;
+        lead.say(pair==3?"METEOR LIFT":pair==5?"POLAR GRIP":pair==9?"TITAN SWEEP":
+                 pair==6?"FROST NOVA":pair==10?"ROYAL RUSH":"BLIZZARD LIFT",38);
     }
     private void beginLink(){
         buffer=0;enter(BURST,38);linked=true;invincible=38;specialSound++;
@@ -126,9 +165,20 @@ final class Fight {
     boolean travel;
     static final int FORK=526;
     int parries,guards,defeated,bonusTicks;
-    int crateHits,crateAge,crateSound;
+    int crateHits,crateAge,crateSound,prize;
+    private void pickup(){
+        if(prize==0||travel||transition>0)return;
+        prize--;
+        for(int i=0;i<players;i++){
+            Fight h=team[i];
+            if(h.health<=0||Math.abs(h.x-crateX)>54||Math.abs(h.y-crateY)>38)continue;
+            h.health=Math.min(h.hero.hp,h.health+23);h.power=Math.min(100,h.power+17);
+            h.healthTrail=Math.max(h.healthTrail,h.health);
+            score+=450;prize=0;say("RECOVERY   +450",44);break;
+        }
+    }
     float crateX,crateY;
-    boolean showCrate(){return market()&&wave<3&&!travel&&crateAge<63;}
+    boolean showCrate(){return enhanced()&&!bossWave()&&!travel&&crateAge<63;}
     private void crate(){
         if(!showCrate())return;
         if(crateHits>=2){crateAge++;return;}
@@ -143,6 +193,7 @@ final class Fight {
             if(crateHits>=2){
                 crateHits=2;int gain=Math.min(25,100-h.power);
                 h.power+=gain;score+=gain==0?500:150;
+                prize=540;
                 say(gain==0?"+500 PTS":CHARGE_LABELS[gain],42);return;
             }
         }
@@ -159,7 +210,7 @@ final class Fight {
         int gain=top?Math.min(30,100-power):Math.min(20,hero.hp-health);
         return (top?CHARGE_LABELS:LIFE_LABELS)[gain];
     }
-    boolean upperLane(){return y<FORK;}
+    boolean upperLane(){return y<(sundae()?595:FORK);}
     float progress(){return clamp(scroll/SEGMENT-wave,0,1);}
     String grade(){
         if(!won)return "—";
@@ -183,14 +234,20 @@ final class Fight {
     int face,action,age,duration,health,power,score,wave,chain,bestChain,clock,freeze;
     int fxTicks,noticeTicks,transition,invincible,comboTime,parry,rest,buffer,expiry,stepCooldown;
     int damageSound,hitSound,specialSound;
+    private int material;
+    float impactPitch(){
+        float base=material==2?.76f:material==3?.88f:material==1?1.05f:sundae()?1.24f:.97f;
+        return base+.022f*(chain%5);
+    }
     boolean moving,guard,won,lost,practice,chargedHit;
     String notice="";
     private int punchCount;
     private boolean kickFinish;
     float dashX,dashY;
-    private final int[] contacts=new int[2];
+    private final int[] contacts=new int[5];
 
     void start(boolean training){
+        bank=checkpoint=bankKills=bankPerfect=bankChain=0;
         parries=guards=defeated=bonusTicks=0;bonus="";
         practice=training;scroll=0;travel=false;armorCooldown=0; won=lost=guard=moving=false;
         perfect=wave=0;transition=0;
@@ -200,11 +257,28 @@ final class Fight {
         if(helper==null)helper=new Fight(this);
         spawn();
     }
+    void retry(){
+        int w=checkpoint,total=bank,kills=bankKills,flawless=bankPerfect,chain=bankChain;
+        start(false);
+        if(w==0)return;
+        wave=w;scroll=w*SEGMENT;score=total;defeated=kills;perfect=flawless;bestChain=chain;
+        for(int i=0;i<players;i++)team[i].power=70;
+        spawn();
+    }
     private void spawn(){
-        final boolean boss=wave==3;
-        crateHits=crateAge=0;crateX=wave==0?511:wave==1?915:733;crateY=wave==1?609:455;
+        if(sundae()&&wave%3==0||market()&&(wave==2||wave==3)){
+            bank=score;bankKills=defeated;checkpoint=wave;bankPerfect=perfect;bankChain=bestChain;
+        }
+        final boolean boss=bossWave();
+        prize=crateHits=crateAge=0;crateX=wave==0?511:wave==1?915:733;crateY=wave==1?609:455;
         int side=x<640?1:-1;
-        int rank=district.ordinal();
+        for(Enemy e:foes)e.spawn(0,0,0,false,0);
+        for(int i=0;i<players;i++){
+            Fight h=team[i];h.clearMoves();h.phaseTwo=false;h.wave=wave;
+        }
+        clean=true;armorCooldown=backupTimer=0;backupSlot=-1;
+        if(sundae()){court.spawn(this);return;}
+        int rank=district.legacyRank();
         foes[0].spawn(side==1?1060:220,536,practice?999:boss?248+rank*28:56+wave*12+rank*6,boss,45);
         foes[1].spawn(x<245?765:x>1035?520:side==1?98:1182,y>520?455:610,wave==1||wave==2?58+wave*6:0,false,78);
         foes[0].type=boss?2:0;
@@ -213,9 +287,6 @@ final class Fight {
         if(players>1&&!practice){
             for(Enemy e:foes)if(e.hp>0)e.hp=e.max=e.trail=e.hp*(100+44*(players-1))/100;
         }
-        for(int i=0;i<players;i++){team[i].phaseTwo=false;team[i].wave=wave;}
-        clean=true;phaseTwo=false;armorCooldown=0;
-        backupTimer=0;backupSlot=-1;
         rest=32;
         if(market()){
             // After the first grunt falls, introduce a courier at the gate or
@@ -237,13 +308,14 @@ final class Fight {
     }
     void say(String s,int ticks){notice=s;noticeTicks=ticks;}
     static float clamp(float x,float a,float b){return Math.max(a,Math.min(x,b));}
+    int specialCost(){return enhanced()?50:100;}
     void press(int move){
         if(lead.won||lead.lost||action==DOWN||lead.travel||lead.transition>0)return;
         if(move==LINK&&!linkReady()){
             lead.say(lead.activeCount()==1?"R2   /   FULL POWER NEEDED":"R2   /   TWO HEROES WITH 50 POWER",52);
             return;
         }
-        if(move==BURST && power<100){
+        if(move==BURST && power<specialCost()){
             if(noticeTicks==0 && transition==0)say("BUILD POWER WITH HITS",45);
             return;
         }
@@ -251,7 +323,7 @@ final class Fight {
     }
     private void enter(int move,int ticks){
         quick=linked=false;action=move; age=0; duration=ticks; z=0; moving=false;
-        contacts[0]=contacts[1]=0;
+        java.util.Arrays.fill(contacts,0);blitz=air=false;finish=0;
     }
     void step(){
         if(won||lost)return;
@@ -265,7 +337,7 @@ final class Fight {
                 scroll=Math.min((wave+1)*SEGMENT,scroll+move*6);
                 for(int i=0;i<players;i++){
                     Fight h=team[i];
-                    h.y=clamp(h.y+h.dy*3.65f*h.hero.speed,438,625);
+                    h.y=clamp(h.y+h.dy*3.65f*h.hero.speed,top(),bottom());
                     h.x+=clamp(378-78*i-h.x,-6,6);
                     h.moving=move>0||Math.abs(h.dy)>.1f||Math.abs(h.x-(378-78*i))>1;
                     if(h.moving)h.walk=(h.walk+5/(239*h.hero.scale))%1;
@@ -274,7 +346,7 @@ final class Fight {
                 if(scroll>=(wave+1)*SEGMENT-.01f){
                     for(int i=0;i<players;i++){
                         Fight h=team[i];h.travel=false;
-                        if(market())h.reward();else h.health=Math.min(h.hero.hp,h.health+12);
+                        if(enhanced())h.reward();else h.health=Math.min(h.hero.hp,h.health+12);
                         h.healthTrail=h.health;
                         if(i>0)collect(h);
                     }
@@ -284,20 +356,21 @@ final class Fight {
             }
             // Move with the scrolling street. The player still controls depth and direction.
             float old=x,oldY=y;
-            x=clamp(x+dx*6*hero.speed,94,1186);y=clamp(y+dy*3.65f*hero.speed,438,625);
+            x=clamp(x+dx*6*hero.speed,94,1186);y=clamp(y+dy*3.65f*hero.speed,top(),bottom());
             if(Math.abs(dx)>.14f)face=dx>0?1:-1;
             float pan=Math.min((wave+1)*SEGMENT-scroll,Math.min(Math.max(0,x-384),Math.max(0,dx*6*hero.speed)));
             x-=pan;scroll+=pan;
             moving=old!=x||pan>0||oldY!=y;
             if(moving)walk=(walk+(float)Math.hypot(x+pan-old,(y-oldY)*1.55f)/(239f*hero.scale))%1;
             if(scroll>=(wave+1)*SEGMENT-.01f){
-                if(market())reward();else health=Math.min(hero.hp,health+12);
+                if(enhanced())reward();else health=Math.min(hero.hp,health+12);
                 travel=false;wave++;healthTrail=health;spawn();
             }
             return;
         }
         clock++;
         if(bonusTicks>0)bonusTicks--;
+        if(court.iceTime>0)court.iceTime--;
         if(backupTimer>0&&--backupTimer==0)backup();
         for(int n=0;n<players;n++){
             Fight h=team[n];h.clock=clock;
@@ -309,7 +382,7 @@ final class Fight {
             if(done)lost=true;
         }
         linkContact();
-        crate();
+        crate();pickup();
         boolean alive=false;
         for(int i=0;i<foes.length;i++){
             Enemy e=foes[i];
@@ -321,6 +394,7 @@ final class Fight {
             alive|=e.hp>0;
         }
         for(int n=1;n<players;n++)collect(team[n]);
+        if(sundae()&&court.reinforce(this))return;
         if(market()&&backupSlot>=0){
             if(foes[0].hp==0&&backupTimer==0){
                 backupTimer=66;
@@ -330,14 +404,14 @@ final class Fight {
         }
         if(!alive && activeCount()>0){
             if(transition==0){
-                score+=wave==3?5000:1000;
-                transition=wave==3?84:58; say(wave==3?"DISTRICT SECURED":"WAVE CLEAR   +1000",56);
-                if(market()&&clean){
+                score+=bossWave()?5000:1000;
+                transition=bossWave()?84:58; say(bossWave()?"DISTRICT SECURED":"WAVE CLEAR   +1000",56);
+                if(enhanced()&&clean){
                     score+=500;perfect++;power=Math.min(100,power+15);
-                    say(wave==3?"FLAWLESS BOSS   +5500":"FLAWLESS   +1500     /     POWER  +15",56);
+                    say(bossWave()?"FLAWLESS BOSS   +5500":"FLAWLESS   +1500     /     POWER  +15",56);
                 }
             }else if(--transition==0){
-                if(wave==3){won=true;return;}
+                if(bossWave()){won=true;return;}
                 linkTime=0;
                 for(int n=0;n<players;n++){
                     Fight h=team[n];
@@ -355,10 +429,26 @@ final class Fight {
         if(fxTicks>0)fxTicks--;
         if(invincible>0)invincible--;
         if(stepCooldown>0)stepCooldown--;
+        if(counter>0)counter--;
+        if(slow>0)slow--;
+        if(tapLife>0)tapLife--;
+        if(enhanced()){
+            int dir=Math.abs(dx)>.65f?(dx>0?1:-1):0;
+            if(dir!=0&&prior==0&&action==FREE){
+                if(tap==dir&&tapLife>0&&stepCooldown==0&&buffer==0){buffer=DASH;expiry=2;tapLife=0;}
+                else{tapLife=14;tap=dir;}
+            }
+            prior=dir;
+            if(buffer==PUNCH&&action==DASH&&age<13){
+                enter(PUNCH,20);blitz=true;buffer=0;invincible=10;
+            }else if(buffer==PUNCH&&action==LEAP&&age<=16){
+                air=true;buffer=0;
+            }
+        }
         if(parry>0)parry--;
         if(rest>0)rest--;
         if(armorCooldown>0)armorCooldown--;
-        if(comboTime>0 && --comboTime==0){chain=punchCount=0;}
+        if(comboTime>0 && --comboTime==0){chain=punchCount=combo=0;}
         // A joining partner may be later in seat order. Both start on the same global tick.
         if(linked&&lead.linkTime==38)return;
         if(action!=FREE && ++age>=duration){
@@ -380,16 +470,26 @@ final class Fight {
         float distance=Float.MAX_VALUE;
         for(Enemy e:foes)if(e.hp>0){
             float cost=Math.abs(e.x-x)+Math.abs(e.y-y)*2;
+            if(e.state==ENTRY||e.state==HELD||e.state==THROWN)continue;
             if(cost<distance){face=e.x>=x?1:-1;distance=cost;}
         }
+        if(lead.showCrate()&&lead.crateHits<2&&distance>140&&Math.abs(lead.crateX-x)<136&&Math.abs(lead.crateY-y)<42)
+            face=lead.crateX>x?1:-1;
     }
     private void beginAction(){
         int next=buffer; buffer=0; parry=0;
+        boolean manual=enhanced()&&(next==PUNCH||next==KICK);
+        combo=manual&&comboTime>0?(combo%100)*10+next:manual?next:0;
         switch(next){
             case LINK:link();break;
             case QUICK:punchCount=0;enter(PUNCH,18);quick=true;break;
-            case PUNCH:enter(PUNCH,20);break;
-            case KICK:kickFinish=punchCount>=2;enter(KICK,27);break;
+            case PUNCH:
+                enter(PUNCH,20);
+                if(counter>0){finish=4;counter=0;invincible=14;}
+                else if(combo==111||combo==121){finish=combo==111?1:3;combo=0;}
+                break;
+            case KICK:kickFinish=punchCount>=2;enter(KICK,27);
+                if(combo==112){finish=2;combo=0;}break;
             case LEAP:enter(LEAP,34);break;
             case DASH:
                 enter(DASH,15); stepCooldown=32; invincible=12;
@@ -397,7 +497,12 @@ final class Fight {
                 if(Math.abs(dx)+Math.abs(dy)<.25f){dashX=0;dashY=y<520?1:-1;}
                 break;
             case BURST:
-                if(power==100){enter(BURST,30);power=0;invincible=29;specialSound++;say(hero.special,34);}
+                if(power>=specialCost()){enter(BURST,30);power-=specialCost();invincible=29;specialSound++;say(hero.special,34);
+                    if(enhanced()&&hero==Hero.ESSA)for(Enemy e:foes){
+                        if(e.hp>0&&!e.boss&&e.state<ENTRY&&Math.abs(e.y-y)<54&&(e.x-x)*face>=0&&(e.x-x)*face<=157){
+                            e.state=HELD;e.age=e.ice=0;e.thrower=this;grab=e;break;
+                        }
+                    }}
                 break;
         }
     }
@@ -412,48 +517,70 @@ final class Fight {
             z=(float)Math.sin(Math.PI*age/34)*97; vx=dx*4.5f;vy=dy*2;
         }else if(action==BURST&&!linked&&hero==Hero.SULAIMAN){
             if(age<12)vx=face*12f;
+        }else if(enhanced()&&action==BURST&&!linked&&hero==Hero.ADAM){
+            if(age<10)vx=face*13;
+            z=age<12?58*(float)Math.sin(Math.PI*age/12):0;
+        }else if(blitz&&age<7){
+            vx=face*11;
         }else if((action==PUNCH||action==KICK||action==BURST)&&age<6){
             vx=face*(action==BURST?8:2.7f);
         }
+        if(lead.court.iceTime>0&&Math.abs(lead.court.iceX-x)<110&&Math.abs(lead.court.iceY-y)<43&&z==0)slow=12;
+        if(slow>0&&action==FREE){vx*=.62f;vy*=.62f;}
         float oldX=x,oldY=y;
-        x=clamp(x+vx,94,1186);y=clamp(y+vy,438,625);
+        x=clamp(x+vx,94,1186);y=clamp(y+vy,top(),bottom());
         if(action!=DASH && action!=LEAP){
-            for(Enemy e:foes)if(e.hp>0&&Math.abs(y-e.y)<43&&Math.abs(x-e.x)<88)
+            for(Enemy e:foes)if(e.hp>0&&e.state<ENTRY&&Math.abs(y-e.y)<43&&Math.abs(x-e.x)<88)
                 x=clamp(e.x+(oldX<e.x?-88:88),94,1186);
         }
         moving=action==FREE&&(x!=oldX||y!=oldY);
         if(moving)walk=(walk+(float)Math.hypot(x-oldX,(y-oldY)*1.55f)/(239f*hero.scale))%1;
     }
     private void connect(Enemy e,int index){
+        if(e.state>=ENTRY||grab!=null&&action==BURST&&!linked)return;
         int window=0,damage=0,reach=0;
         if(action==PUNCH&&(age==7||age==12)){
             window=age==7?1:2; damage=window==1?6:8;reach=135;
         }else if(action==KICK&&age==10){window=1;damage=kickFinish?34:18;reach=170;}
         else if(action==LEAP&&age==17){window=1;damage=21;reach=165;}
         else if(action==BURST&&linked&&age==16){window=1;damage=48;reach=390;}
-        else if(action==BURST&&!linked&&age==12){window=1;damage=hero.burstDamage;reach=hero.reach;}
+        else if(action==BURST&&!linked&&enhanced()&&hero==Hero.SULAIMAN){
+            if(age>=6&&age<=21&&(age-6)%5==0){window=1<<((age-6)/5);damage=age==21?22:12;reach=hero.reach;}
+        }else if(action==BURST&&!linked&&age==12){window=1;damage=hero.burstDamage;reach=hero.reach;}
         if(window==0||(contacts[index]&window)!=0)return;
+        if(linked&&teamCharge){
+            damage=(TEAM_HIT[linkKind]+(this==lead.partner?0:1))/2;
+            reach=TEAM_REACH[linkKind];
+        }
+        if(blitz||finish==4){damage+=12;reach=183;}
+        if(air)damage+=13;
+        if(finish==2||age==12&&(finish==1||finish==3))damage+=18;
+        if(e.ice>0&&action!=BURST&&enhanced()){damage+=24;lead.say("SHATTER",32);}
+        if(enhanced()&&e.boss&&Sundae.phase(e)==3&&!e.armored)damage+=damage/3;
         float forward=(e.x-x)*face;
         if((forward<0&&action!=BURST)||Math.abs(forward)>reach||Math.abs(e.y-y)>(linked?180:action==BURST?hero.depth:51))return;
         contacts[index]|=window;
         // Gold windups withstand normal attacks, but a charged hit breaks the guard.
-        if(e.armored && (e.state==WINDUP||(e.state==STRIKE&&e.age<8)) && action!=BURST){
+        if(e.armored && (e.state==WINDUP||(e.state==STRIKE&&e.age<8)) && action!=BURST&&finish!=4){
             if(e.pattern!=SHOCK)say("ARMORED   /   EVADE OR PARRY",38);
             return;
         }
         if(action==BURST&&!linked&&hero==Hero.SULAIMAN&&forward<0)return;
         if(action==PUNCH)punchCount++;else punchCount=0;
-        chargedHit=action==BURST;
+        material=e.type;chargedHit=action==BURST;
         boolean heavy=damage>=21;
         if(kickFinish&&action==KICK)say("COMBO FINISH",44);
         e.hp=Math.max(0,e.hp-damage);e.trailDelay=14;score+=damage*10;
-        if(market()&&e.boss&&e.hp>0&&e.hp<=e.max/2&&!phaseTwo){
+        if(market()&&e.boss&&e.hp>0&&e.hp*3<=e.max*2&&!lead.phaseTwo){
             phaseTwo=true;armorCooldown=0;
             say("PHASE  2   /   JUMP THE SHOCKWAVE",70);
         }
         comboTime=75;chain++;bestChain=Math.max(bestChain,chain);
         if(practice)power=100;
-        else if(action!=BURST)power=Math.min(100,power+9);
+        else if(action!=BURST){
+            power=Math.min(100,power+9);
+            if(enhanced())sync=Math.min(100,sync+(heavy?7:4));
+        }
         // Keep the flash at glove or foot height, even when the opponent is in another lane.
         float extension=action==PUNCH?78:action==BURST?192:115;
         fx=x+Math.signum(e.x-x)*Math.min(Math.abs(e.x-x)*.78f,extension);
@@ -463,13 +590,58 @@ final class Fight {
         e.armored=false;
         e.ice=chargedHit&&hero==Hero.SHAIKHA&&e.hp>0?54:0;
         e.velocity=(e.x>x?1:-1)*(heavy?13:action==PUNCH?1:4);
+        if(enhanced()){
+            if(linked&&(linkKind==5||linkKind==6)&&e.hp>0)e.ice=62;
+            if(linked&&(linkKind==3||linkKind==12)||finish==3&&age==12)e.z=64;
+            if(linked&&(linkKind==9||linkKind==10)||finish==2)e.velocity=face*25;
+            if(finish!=0&&(age==12||action==KICK))lead.say(finish==4?"COUNTER":finish==3?"LAUNCH":finish==2?"SWEEP":"POWER FINISH",38);
+        }
         if(e.ice>0)e.velocity=0;
         e.wait=e.boss?12:22;
         if(e.hp==0&&!practice){score+=250;defeated++;}
-        if(e.hp==0)comboTime=Math.min(comboTime,55);
+        if(e.hp==0){
+            comboTime=Math.min(comboTime,55);
+            if(enhanced())freeze=e.boss?10:5;
+        }
+    }
+    private void thrownHit(Enemy e,int amount,int dir){
+        e.hp=Math.max(0,e.hp-amount);e.state=e.hp==0?FALL:RECOIL;
+        e.age=e.ice=0;e.z=0;e.velocity=dir*11;e.wait=25;e.trailDelay=14;
+        material=e.type;hitSound++;fx=e.x;fy=e.y-90;fxTicks=11;chargedHit=true;freeze=4;
+        score+=amount*10;chain++;comboTime=65;bestChain=Math.max(chain,bestChain);
+        if(e.hp==0){defeated++;score+=250;}
+    }
+    private void throwStep(Enemy e){
+        Fight h=e.thrower;
+        if(e.state==HELD){
+            e.x=h.x+h.face*70;e.y=h.y;e.z=Math.min(139,h.age*12);
+            if(h.age>=13){e.state=THROWN;e.age=0;e.face=h.face;}
+            return;
+        }
+        e.x+=e.face*13.6f;
+        float t=++e.age/29f;
+        e.z=139*(1-t)+55*(float)Math.sin(Math.PI*t);
+        for(int i=0;i<foes.length;i++){
+            Enemy v=foes[i];
+            if(v==e||v.hp<=0||v.state>=ENTRY||(e.victims&(1<<i))!=0)continue;
+            if(Math.abs(v.x-e.x)<102&&Math.abs(v.y-e.y)<61){
+                e.victims|=1<<i;h.thrownHit(v,45,e.face);
+            }
+        }
+        if(t>=1||e.x<82||e.x>1198){
+            e.x=clamp(e.x,82,1198);h.thrownHit(e,74,e.face);h.grab=null;e.thrower=null;
+        }
     }
     private void updateEnemy(Enemy e,int slot){
         if(e.trailDelay>0)e.trailDelay--;else e.trail=Math.max(e.hp,e.trail-3);
+        if(e.state==ENTRY){
+            float t=++e.age/(float)e.wind;
+            e.z=e.boss?385*(1-t*t):138*(float)Math.sin(Math.PI*t);
+            if(e.age>=e.wind){e.state=READY;e.age=0;e.z=0;e.wait=22;}
+            return;
+        }
+        if(e.state==HELD||e.state==THROWN){throwStep(e);return;}
+        if(e.z>0)e.z=Math.max(0,e.z-5);
         if(e.ice>0){e.ice--;return;}
         e.age++;e.moving=false;
         if(e.wait>0)e.wait--;
@@ -489,8 +661,11 @@ final class Fight {
         }
         if(e.state==STRIKE){
             if(e.pattern==RUSH&&e.age<=8)e.x=e.launch+(e.end-e.launch)*e.age/8;
-            if(e.armored&&e.pattern!=SHOCK&&e.age<=7)e.x=clamp(e.x+e.face*4,82,1198);
+            if(!sundae()&&e.armored&&e.pattern!=SHOCK&&e.age<=7)e.x=clamp(e.x+e.face*4,82,1198);
             if(e.age==8){
+                if(sundae()&&(e.pattern==FROST||e.duet)&&Sundae.phase(e)>=2){
+                    court.iceTime=150;court.iceX=nearest(e).x;court.iceY=e.y;
+                }
                 for(int n=0;n<players;n++){
                     Fight h=team[n];
                     if(h.health>0)h.enemyContact(e);
@@ -503,7 +678,9 @@ final class Fight {
             }
             return;
         }
-        Fight target=nearest(e);float x=target.x,y=target.y;
+        Fight target=nearest(e);
+        if(sundae()){court.aim(this,e,slot,target);return;}
+        float x=target.x,y=target.y;
         float d=x-e.x;e.face=d>=0?1:-1;
         float distance=e.boss?129:108;
         float goal=x-e.face*distance, lane=y;
@@ -532,8 +709,8 @@ final class Fight {
             e.pattern=RUSH;e.launch=e.x;e.end=x-e.face*100;
             e.state=WINDUP;e.age=0;e.wind=32;e.moving=false;
         }else if(phaseTwo&&e.boss&&armorCooldown==0&&gap<=SHOCK_RANGE&&depth<SHOCK_DEPTH){
-            e.pattern=SHOCK;e.armored=true;e.state=WINDUP;e.age=0;e.wind=43;e.moving=false;
-            armorCooldown=153;
+            e.pattern=SHOCK;e.armored=true;e.state=WINDUP;e.age=0;e.wind=e.hp*3<=e.max?33:43;e.moving=false;
+            armorCooldown=e.hp*3<=e.max?112:153;
         }else if(e.boss && armorCooldown==0 && Math.abs(e.x-x)<208 && Math.abs(e.y-y)<62){
             e.armored=true;e.state=WINDUP;e.age=0;e.wind=33;e.moving=false;
             armorCooldown=142;
@@ -550,16 +727,20 @@ final class Fight {
             if(u*u+v*v>1)return;
         }else if(e.pattern==RUSH){
             if(depth>RUSH_DEPTH||along>140||along<(e.launch-e.end)*e.face)return;
-        }else if(depth>(e.armored?60:49)||along>(e.armored?198:e.boss?165:140)||along<=0)return;
+        }else if(depth>e.depth()||along>e.reach()||along<=0)return;
         if(action==BLOCK&&face==(e.pattern==RUSH?-e.face:x<e.x?1:-1)){
             if(parry>0){
+                if(enhanced())sync=Math.min(100,sync+12);
                 power=Math.min(100,power+35);e.wait=48;e.state=RECOIL;e.age=0;e.armored=false;
-                say("PERFECT GUARD   +35",50);parries++;
+                counter=26;say("PERFECT GUARD   /   COUNTER",50);parries++;
             }else{say("GUARD",25);guards++;}
             freeze=3;return;
         }
         int loss=e.boss?19:district==District.HARBOR?14:10;
-        lead.clean=false;trailDelay=17;health=Math.max(0,health-loss);chain=punchCount=buffer=0;
+        if(e.pattern==CHILL||e.pattern==FROST||e.duet)slow=66;
+        if(sundae()&&!e.boss)loss=e.type==Sundae.CHERRY?9:e.type==Sundae.PALM?14:12;
+        if(enhanced())sync=Math.min(100,sync+6);
+        lead.clean=false;trailDelay=17;health=Math.max(0,health-loss);chain=punchCount=buffer=combo=0;
         invincible=39;damageSound++;freeze=4;
         x=clamp(x+(e.pattern==SHOCK?(x<e.x?-1:1):e.face)*27,94,1186);
         enter(health==0?DOWN:HURT,health==0?85:17);

@@ -48,3 +48,12 @@ for fx in move confirm; do cmp "Soundtrack/$fx.wav" "$out/assets/$fx.wav"; done
 for name in menu stage_market stage_transit stage_harbor stage_palace boss; do
     ffmpeg -v error -nostdin -y -i "Soundtrack/$name.ogg" -ar 48000 -ac 2 -f s16le "$out/assets/$name.pcm"
 done
+(cd Sundae && shasum -a 256 -c SHA256SUMS.txt)
+mkdir -p "$out/assets/Sundae"
+ffmpeg -v error -nostdin -y -i Cinematic/opening.mp4 -vn -t 21 -ar 48000 -ac 2 -f s16le "$out/assets/Sundae/opening.pcm"
+cp Sundae/{rapids,throne,cherry,scoop,palm,twin}.png "$out/assets/Sundae/"
+cp Sundae/promenade.png "$out/assets/stage_sundae.png"
+ffmpeg -v error -nostdin -y -i Sundae/Sugar-Rush.mp3 -ar 48000 -ac 2 -f s16le "$out/assets/stage_sundae.pcm"
+ffmpeg -v error -nostdin -y -i Sundae/Twin-Reactor.mp3 -ar 48000 -ac 2 -f s16le "$out/assets/boss_sundae.pcm"
+
+python3 tools/reactor.py "$out/assets/Sundae"

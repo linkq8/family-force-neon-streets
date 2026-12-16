@@ -21,7 +21,7 @@ final class FightTest {
             for(int i=0;i<240;i++){
                 float phase=i/240f;
                 int k=MarketMotion.heroStep(hero,phase,face);
-                boolean valid=hero==Hero.ESSA?(k>=12&&k<=15||k==24||k==25):
+                boolean valid=hero==Hero.ESSA?(k>=12&&k<=15):
                     k>=8&&k<=(hero==Hero.ADAM?15:13);
                 check(valid,"walk source window");
                 mask|=1<<k;
@@ -29,7 +29,7 @@ final class FightTest {
                 float lift=MarketMotion.lift(phase);
                 check(lift>=0&&lift<=3.001f,"ground clearance");
             }
-            check(Integer.bitCount(mask)==(hero==Hero.ADAM?8:6),"selected stride count");
+            check(Integer.bitCount(mask)==(hero==Hero.ADAM?8:hero==Hero.ESSA?4:6),"selected stride count");
             check(MarketMotion.lift(0)==0&&MarketMotion.lift(.5f)==0,"heel contact");
         }
         for(int type=0;type<3;type++){
@@ -102,7 +102,7 @@ final class FightTest {
         f=target(1);f.press(LEAP);ticks(f,13);strike(f);check(f.health==120,"air evade");
         f=target(1);f.press(DASH);strike(f);check(f.health==120&&f.invincible>0,"dodge");
         ticks(f,36);f.foes[0].y=f.y;strike(f);check(f.health==110,"invulnerability expires");
-        f=target(1);f.practice=false;f.press(BURST);ticks(f,24);check(f.power==0&&f.score==460,"burst costs meter");
+        f=target(1);f.practice=false;f.power=50;f.foes[0].x=f.x+205;f.press(BURST);ticks(f,24);check(f.power==0&&f.score==460,"burst costs meter");
         f.press(BURST);ticks(f,28);check(f.score==460,"no unpaid burst");
         f=target(1);f.press(PUNCH);ticks(f,4);strike(f);ticks(f,40);check(f.score==0,"interruption");
     }
@@ -197,7 +197,7 @@ final class FightTest {
         check(f.health==MAX_HP,"outside ellipse inside bounding box");
         f=shock();e=f.foes[0];f.x=e.x+140;ticks(f,e.wind+8);
         check(f.health==MAX_HP-19,"rear shockwave");
-        f=shock();e=f.foes[0];ticks(f,12);f.power=100;f.press(BURST);ticks(f,13);
+        f=shock();e=f.foes[0];ticks(f,12);f.power=50;f.press(BURST);ticks(f,13);
         check(!e.armored&&e.state==RECOIL&&f.power==0,"special interrupts shock");
         f.start(true);ticks(f,480);
         check(!f.phaseTwo&&f.perfect==0&&f.foes[1].max==0&&f.health==120,"practice isolation");
@@ -230,6 +230,10 @@ final class FightTest {
             f.travel=true;f.dx=0;f.dy=-1;f.y=438;f.step();check(!f.moving,"feet stop at boundary");
         }
     }
+    static boolean blockBoss(Fight h){
+        Enemy boss=h.foes[0];
+        return boss.state==WINDUP&&boss.wind-boss.age<=22||boss.state==STRIKE&&boss.age<9;
+    }
     static void mainLoop(){
         Fight f=new Fight();f.start(false);ticks(f,60*100);
         check(f.lost&&!f.won&&f.health==0,"lose");f.start(false);
@@ -241,12 +245,14 @@ final class FightTest {
             f.district=district;
             f.start(false);
             int carry=0;
-            for(int frame=0;frame<fps*120&&!f.won&&!f.lost;frame++){
+            for(int frame=0;frame<fps*(f.sundae()?300:120)&&!f.won&&!f.lost;frame++){
                 carry+=60;
                 while(carry>=fps){
                     carry-=fps;
                     if(f.travel){f.dx=1;f.dy=0;}
-                    else if(f.action==FREE && f.transition==0){
+                    else if(f.sundae()&&f.bossWave()&&blockBoss(f)){f.guard=true;}
+                    else if((f.action==FREE||f.action==BLOCK) && f.transition==0){
+                        f.guard=false;
                         Enemy nearest=null;
                         for(Enemy e:f.foes)if(e.hp>0&&(nearest==null||Math.abs(e.x-f.x)<Math.abs(nearest.x-f.x)))nearest=e;
                         if(nearest!=null){
@@ -258,10 +264,10 @@ final class FightTest {
                     f.step();
                     if(f.foes[0].state==WINDUP||f.foes[0].state==STRIKE)
                         check(f.foes[1].state!=WINDUP&&f.foes[1].state!=STRIKE,"attack token");
-                    check(f.x>=94&&f.x<=1186&&f.y>=438&&f.y<=625,"stage bounds");
+                    check(f.x>=94&&f.x<=1186&&f.y>=f.top()&&f.y<=f.bottom(),"stage bounds");
                 }
             }
-            check(f.won&&f.wave==3&&f.score>10000,"full run at "+fps);
+            check(f.won&&f.bossWave()&&f.score>10000,"full run at "+fps+" "+hero+" "+district+" wave="+f.wave+" hp="+f.health+" ticks="+f.clock+" defeats="+f.defeated);
             if(fps==30){firstScore=f.score;firstTime=f.clock;firstHp=f.health;}
             else check(firstScore==f.score&&firstTime==f.clock&&firstHp==f.health,"render cadence");
             System.out.println(f.hero+" "+f.district+" "+fps+" fps: "+f.score+" points, "+f.clock+" ticks, "+f.health+" HP");
@@ -316,7 +322,10 @@ final class FightTest {
         Fight box=marketGate(0);box.x=box.crateX-100;box.y=box.crateY;box.dx=.2f;
         box.press(QUICK);ticks(box,20);
         check(box.crateHits==2&&box.crateSound==2&&box.power==25,"crate combo reward");
-        ticks(box,85);check(!box.showCrate()&&box.power==25,"crate removed");
+        box.dx=0;ticks(box,85);
+        check(!box.showCrate()&&box.power==25&&box.prize>0,"crate removed");
+        box.x=box.crateX;box.y=box.crateY;box.health-=28;box.step();
+        check(box.power==42&&box.health==box.hero.hp-5&&box.prize==0,"prize collected once");
         Crew c=new Crew();c.reset(-1,Hero.ADAM);
         check(c.join(15)&&c.join(7)&&c.join(22),"4 seats");
         check(!c.join(8)&&!c.join(22),"seat cap");
@@ -339,12 +348,15 @@ final class FightTest {
         other.dx=1;ticks(f,50);check(f.wave==1&&!f.travel,"second player drives camera");
         for(District d:District.ALL)for(int count=2;count<=4;count++){
             Fight group=new Fight();group.lineup(Hero.ALL,count);group.district=d;group.start(false);
-            for(int t=0;t<5400&&!group.won&&!group.lost;t++){
+            for(int t=0;t<(group.sundae()?18000:5400)&&!group.won&&!group.lost;t++){
                 for(int i=0;i<count;i++){
                     Fight h=group.team[i];
                     if(group.travel){h.dx=1;h.dy=0;continue;}
+                    if(group.sundae()&&group.bossWave()&&blockBoss(h)){h.guard=true;continue;}
+                    h.guard=false;
                     if(h.health<=0||h.action!=FREE)continue;
                     Enemy e=group.foes[i%2];if(e.hp<=0)e=group.foes[1-i%2];
+                    if(e.hp<=0)for(Enemy v:group.foes)if(v.hp>0){e=v;break;}
                     if(e.hp<=0)continue;
                     h.dx=Math.abs(h.x-e.x)>128?Math.signum(e.x-h.x):0;
                     h.dy=Math.abs(h.y-e.y)>25?Math.signum(e.y-h.y):0;
@@ -353,13 +365,75 @@ final class FightTest {
                 group.step();
                 for(int i=0;i<count;i++){
                     Fight h=group.team[i];
-                    check(h.x>=94&&h.x<=1186&&h.y>=438&&h.y<=625,"shared bounds");
+                    check(h.x>=94&&h.x<=1186&&h.y>=h.top()&&h.y<=h.bottom(),"shared bounds");
                     check(h.power>=0&&h.power<=100,"meter bounds");
                 }
             }
-            check(group.won&&group.wave==3,"team clear "+d+" "+count);
+            check(group.won&&group.bossWave(),"team clear "+d+" "+count);
             System.out.println("CLEAR "+d+" "+count+"P  links="+group.assists+" ticks="+group.clock);
         }
     }
-    public static void main(String[] args){marketAnimation();strikeKeys();pacing();controllers();testContact();roster();market();fork();mainLoop();teamMode();System.out.println("PASS "+checks+" checks");}
+    static Fight arena(District district,Hero hero){
+        Fight f=new Fight();f.district=district;f.hero=hero;f.start(false);
+        for(Enemy e:f.foes)e.spawn(0,0,0,false,0);
+        f.foes[0].spawn(f.x+118,f.y,500,false,500);
+        f.invincible=0;f.power=50;
+        return f;
+    }
+    static void palaceAndMarket(){
+        check(District.ALL[1]==District.SUNDAE&&District.TRANSIT.legacyRank()==1,"campaign order");
+        for(District d:new District[]{District.MARKET,District.SUNDAE}){
+            Fight f=arena(d,Hero.ESSA);
+            f.foes[1].spawn(f.x+295,f.y,110,false,500);
+            f.press(BURST);ticks(f,9);check(f.foes[0].state==HELD&&f.foes[0].z>50,"lift");
+            ticks(f,54);
+            check(f.foes[0].hp==426&&f.foes[1].hp==65&&f.grab==null,"throw hits each target once");
+            f=arena(d,Hero.ADAM);f.press(BURST);ticks(f,7);check(f.z>42,"rocket rises");
+            ticks(f,10);check(f.z==0&&f.foes[0].hp==438,"slam at landing");
+            f=arena(d,Hero.SULAIMAN);f.press(BURST);ticks(f,36);
+            check(f.chain==4&&f.foes[0].hp==442,"four contacts");
+            f=arena(d,Hero.SHAIKHA);f.press(BURST);ticks(f,36);
+            check(f.foes[0].ice>0,"freeze holds after cast");
+            f.press(PUNCH);ticks(f,8);check(f.foes[0].ice==0&&f.foes[0].hp==430,"shatter once");
+            f=arena(d,Hero.ESSA);f.dx=1;f.step();f.dx=0;f.step();f.dx=1;f.step();
+            check(f.action==DASH,"double tap");f.press(PUNCH);f.step();check(f.blitz,"blitz");
+            f=arena(d,Hero.ESSA);f.press(LEAP);f.step();f.press(PUNCH);ticks(f,20);
+            check(f.foes[0].hp==466,"aerial strike");
+            f=arena(d,Hero.ESSA);f.guard=true;strike(f);f.guard=false;f.press(PUNCH);ticks(f,5);
+            check(f.finish==4&&f.counter==0,"timed guard to counter");
+            for(int pattern:new int[]{111,112,121}){
+                f=arena(d,Hero.ADAM);
+                for(int divisor:new int[]{100,10,1}){
+                    f.press(pattern/divisor%10);f.step();
+                    if(divisor>1){
+                        ticks(f,35);
+                        f.foes[0].x=f.x+116;f.foes[0].y=f.y;
+                    }
+                }
+                check(f.finish==(pattern==111?1:pattern==112?2:3),"combo "+pattern);
+            }
+            for(int a=0;a<3;a++)for(int b=a+1;b<4;b++){
+                f=new Fight();f.district=d;f.lineup(new Hero[]{Hero.ALL[a],Hero.ALL[b]},2);
+                f.start(false);f.sync=100;f.power=f.team[1].power=0;
+                f.press(LINK);ticks(f,2);
+                check(f.sync==0&&f.linkKind==((1<<a)|(1<<b))&&f.team[1].linked,"pair release");
+            }
+        }
+        Fight f=arena(District.SUNDAE,Hero.ADAM);
+        f.score=2000;f.defeated=10;f.wave=2;f.y=550;f.scroll=839;f.travel=true;f.x=500;f.dx=1;f.step();
+        check(f.checkpoint==3&&f.song().equals("stage_sundae"),"falls checkpoint");
+        f.score+=500;f.defeated++;f.retry();
+        check(f.score==2000&&f.defeated==10&&f.wave==3&&f.scroll==840,"retry restores bank");
+        f.wave=5;f.scroll=1679;f.travel=true;f.x=500;f.dx=1;f.step();
+        check(f.checkpoint==6&&f.song().equals("boss_sundae"),"throne checkpoint");
+        Enemy boss=f.foes[0];f.dx=0;
+        for(int phase=1;phase<=3;phase++){
+            boss.hp=phase==1?675:phase==2?440:210;
+            check(Sundae.phase(boss)==phase,"phase "+phase);
+            boss.state=READY;boss.wait=f.rest=boss.casts=0;boss.x=f.x+160;boss.y=f.y;
+            f.step();check(boss.state==WINDUP&&boss.pattern==(phase==1?FROST:phase==2?FIST:SHOCK),"head pattern "+phase+" state="+boss.state+" kind="+boss.pattern);
+            if(phase==2){check(boss.duet,"both heads");ticks(f,boss.wind+8);check(f.court.iceTime>0,"ice patch");ticks(f,6);}
+        }
+    }
+    public static void main(String[] args){palaceAndMarket();marketAnimation();strikeKeys();pacing();controllers();testContact();roster();market();fork();mainLoop();teamMode();System.out.println("PASS "+checks+" checks");}
 }

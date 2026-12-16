@@ -1,10 +1,10 @@
 # Family Force • Heroes on Android TV
 
-**2.2.0 · Neon · Android TV and phones with a controller · 1–4 local players.** This source tree targets the existing offline package `com.familyforce.essa.tv`. The approved title and both focus states are in `Neon/`. The HUD uses crops from the calm lineup. The stage and combat art keep their original files. Android selects the FF launcher mark and banner from `res/` using television and density qualifiers.
+**Neon · Sundae Palace 2.3.0 · Android TV and phones with a controller · 1–4 local players.** This source tree targets the existing offline package `com.familyforce.essa.tv`. The approved title and both focus states are in `Neon/`. The HUD uses crops from the calm lineup. The stage and combat art keep their original files. Android selects the FF launcher mark and banner from `res/` using television and density qualifiers.
 
-The opening uses the approved 720p mix B. During the opening, a worker decodes the hero sheets and prepares the first arena. Combat runs on a 60 Hz simulation clock. Late frames reduce ambient detail in two steps without changing inputs, attack windows, timing or hazard indicators. The frame rate request is a preference. Verify frame delivery on hardware before shipping.
+The opening presents the approved 720p mix B at 60 fps. Native video playback owns the screen until completion or skip. Game frames, audio preparation and art loading resume afterwards. The art worker prepares the heroes, market and palace before the district picker becomes available. This adds a loading interval after the movie and keeps PNG decoding out of both stage transitions. Combat runs on a 60 Hz simulation clock. Late frames reduce ambient detail in two steps without changing inputs, attack windows, timing or hazard indicators. The frame rate request is a preference. Verify frame delivery on hardware before shipping.
 
-The audio thread streams the six approved loops and mixes up to eight pitched, panned effects through one stereo output. A device failure discards the sink and retries with backoff, keeping the current cue. The build decodes the approved Vorbis files to 48 kHz PCM to avoid opening codecs or allocating new audio outputs during combat. This costs about 33 MiB in assets. The film keeps its own audio during the intro.
+The audio thread streams eight approved loops and mixes up to eight pitched, panned effects through one stereo output. A device failure discards the sink and retries with backoff, keeping the current cue. The build decodes the approved Vorbis and MP3 music to 48 kHz PCM to avoid opening codecs or allocating new audio outputs during combat. The palace rhythm stems share the song cursor. Combat pressure and boss phase control the mix. The film keeps its own audio during the intro.
 
 The opening plays at launch. Press Cross or Enter to skip it. **Settings → Play Intro** shows it again and returns to Settings. **Play** opens the roster and district picker. **Training** gives you a passive target and a full meter. **Settings** lets you check buttons and change layout, sound, motion and rumble.
 
@@ -13,9 +13,17 @@ The opening plays at launch. Press Cross or Enter to skip it. **Settings → Pla
 1. Use the first controller to choose Play or Training. At the roster, press Cross on each additional controller.
 2. Move left or right on your own pad to pick a hero. Choosing a taken hero swaps the two seats' heroes. An extra player can press Circle to leave the roster.
 3. Player one confirms with Cross. Player tags match the HUD. A disconnected controller pauses play. Reconnect and press Options or Cross to reclaim the empty seat.
-4. Tap L2 once for two punches. With two hits and no other buffered action, the hero follows up with a kick. Use R1 for the hero's special. For R2, two active heroes each need 50 power and the partner must be free or guarding. If one hero remains, 100 power summons a guest. Get in range before triggering the attack.
+4. Tap L2 once for two punches. With two hits and no other buffered action, the hero follows up with a kick. Use R1 for the hero's special. In the first two stages, a full blue bar pays for R2. You can also spend 50 power from each of two active heroes. Your partner must be free or guarding. If one hero remains, 100 power summons a guest. Get in range before triggering the attack.
 
-Each district has three encounters and a boss. Walk right to advance. Outside the market, clearing a regular wave restores up to 12 HP. Clearing a district unlocks the **Next Stage** shortcut. All four districts can also be started directly. Score, timer and health reset at the start of each district. Each hero keeps a separate best score. Essa retains the previous single-player record. The last confirmed hero stays selected across restarts.
+Walk right after clearing an encounter. The first two stages offer a choice of lane rewards. Later stages restore up to 12 HP between fights. Clearing a district unlocks the **Next Stage** shortcut. All five districts can also be started directly. Score, timer and health reset at the start of each district. Each hero keeps a separate best score. Essa retains the previous single-player record. The last confirmed hero stays selected across restarts.
+
+## Moves shared by Neon Market and Sundae Palace
+
+* Tap the same horizontal direction twice to dash. Punch during the dash for a blitz, in the air for a jumping strike or just after a perfect guard for a counter.
+* Hold the direction you want to attack. Release the stick for automatic facing. Chain three punches for a heavy finish, two punches and a kick for a sweep, or punch, kick, punch for a launch.
+* R1 costs 50 power here. Essa throws a nearby regular robot through the crowd, with a shockwave when no robot is in grabbing range. Adam dashes into a landing strike. Shaikha freezes a target and deals bonus damage on the next hit. Sulaiman hits four times.
+* Link Essa with Adam or Shaikha with Sulaiman for a launch. Shaikha with either armored hero freezes enemies. Sulaiman with either armored hero sweeps them away. Solo guests rotate with the wave.
+* Walking over the recovery cross after breaking a crate gives up to 23 HP and 17 power. Surviving teammates bring downed players back between waves.
 
 ## Neon Market
 
@@ -23,21 +31,27 @@ Each district has three encounters and a boss. Walk right to advance. Outside th
 * A small arc marks your feet and turns gold at full power. Match the controller symbols above enemies to guard, dodge or jump. Settings can turn off camera shake, rain, ripples and dash trails together. Music and effects follow the sound setting.
 * Clearing the market awards rank S with at least three flawless fights and six hits in one chain, A with two flawless fights or ten hits, B with one flawless fight or six hits, and C otherwise. Time uses simulation ticks and excludes hit freezes and menus.
 * Break the crate in each of the first three encounters with two punches or a kick. It awards up to 25 power and 150 points, or 500 points at full power.
-* The game includes 18 synthesized sound effects and six new music loops. The recorded gameplay videos use offline stereo mixes reconstructed from emulator events and the APK sounds with `tools/replay_audio.py`. They do not capture TV speaker output.
+* The game includes 18 synthesized sound effects and eight music loops. The recorded gameplay videos use offline stereo mixes reconstructed from emulator events and the APK sounds with `tools/replay_audio.py`. They do not capture TV speaker output.
 * Adam wears blue and gold Royal Armor. His HUD portrait and selection poses come from Neon. His victory pose comes from Likeness. Older green artwork stays out of the APK.
 
 The four checkpoints have eight enemies in total. Lantern Gate introduces the Grunt and then the Courier. At Crossroads both approach together. In the Night Bazaar, defeating the Grunt brings in a replacement. The Market Enforcer waits at the end. A damage-free encounter adds 500 points and up to 15 power on top of the regular reward.
 
-* Watch the arrows under the Courier. Its lane and destination lock at the start of a rush. Move up or down or press Circle to leave the marked strip.
-* The Enforcer adds a shockwave at half health. The ring covers both sides. Wait for READY to change to JUMP before pressing Cross, move outside the ellipse, or break armor with a full R1 special.
+* Watch the soft ground cue under the Courier. Its lane and destination lock at the start of a rush. Move up or down or press Circle to leave the marked strip.
+* The Enforcer adds a shockwave at two-thirds health and shortens its windup in the final third. The ring covers both sides. Wait for READY to change to JUMP before pressing Cross, move outside the ellipse, or break armor with an R1 special.
 * Each health bar shows a character portrait, current HP and a short white trail after damage. The center segments show completed encounters in mint and the current one in gold. Training uses the same portraits with a passive target.
 * The market renderer adds animated light around the lanterns, sparks, floor reflections and a warmer second boss phase. The renderer samples existing sheets directly.
+
+## Sundae Palace
+
+The palace is stage two. Its seven fights span the gate and fountain, the water slides and the throne room. The route has 26 robots in solo play and six more per extra player. Dodge Cherry’s rush, sidestep Palm’s long reach and avoid the chill from Scoop. Twin Reactor alternates heads, combines attacks and leaves ice on the floor, then accelerates and takes extra damage outside its armored windup and strike. Retry resumes at the last room entrance with the score saved on entry.
+
+The three panoramas, four robot PNGs and two music tracks in `Sundae/` match the accepted v7 file digests. The renderer clips moving joints and provides 112 pixels of logical overscan without altering the source PNGs. Essa’s walk uses the two opposite contacts and two lower passes, with joint positions driven by distance. The high-knee poses are excluded.
 
 ## Heroes and controls
 
 Move left or right with the stick or D-pad and press Cross to confirm. Circle returns to the previous screen. Training starts with full power. Options opens the pause menu, where Main Menu lets you switch heroes. Next Stage and Replay keep your current choice.
 
-| Hero | HP | Movement | R1 with full power |
+| Hero | HP | Movement | R1 special |
 |---|---:|---:|---|
 | Essa | 120 | 100% | Neon Break hits both sides and breaks armor. |
 | Adam | 145 | 92% | Nova Smash hits hard at close range on both sides. |
@@ -53,7 +67,7 @@ Move left or right with the stick or D-pad and press Cross to confirm. Circle re
 | Jump kick | Cross | Space |
 | Evade | Circle and a direction | L |
 | Guard | Hold L1 | U |
-| Special at full power | R1 | I |
+| Special | R1 | I |
 | Short combo | L2 | O |
 | Family attack or solo assist | R2 | H |
 | Pause and resume | Options | P or Escape |
@@ -76,14 +90,17 @@ Use an isolated API 34 Android TV emulator for the second command. Set the seria
 For the on-screen check, use a disposable Android TV API 34 emulator at 1280 × 720, 60 Hz. On the M1 Pro test host we used the emulator flags `-gpu host -feature -HostComposition` to avoid stalls in the host compositor. These flags are specific to the emulator. Use a Python environment with the Perfetto package, set `PERFETTO_PYTHON` to that interpreter, and substitute the correct emulator serial.
 
 ```sh
-RESTAGE=1 bash tests/probe.sh emulator-5594 panel 0
-bash tests/panel.sh emulator-5594 1
-bash tests/panel.sh emulator-5594 4
+RESTAGE=1 bash tests/probe.sh emulator-5594 intro
+bash tests/panel.sh emulator-5594 0
+bash tests/panel.sh emulator-5594 1 market
+bash tests/panel.sh emulator-5594 1 sundae
+bash tests/panel.sh emulator-5594 4 market
+bash tests/panel.sh emulator-5594 4 sundae
 ```
 
-The first command stages the game, compiles the test DEX and runs a flat control. Subsequent commands reuse those exact inputs. Restage after changing the game. The panel runs the real Android View in a test window. It links Choreographer callbacks to SurfaceFlinger display frames and estimates effect timing from the Android audio timestamp. The report under `build/neon/panel-*` includes the Perfetto trace, frame counts, dropped or delayed frames, audio samples and effect offsets. The check requires every frame to be accounted for, the same cadence bounds as the offscreen probe below, and estimated cue offsets under 100 ms. Audio timestamps measure the virtual device. Physical speakers and Bluetooth can add latency. Use `PANEL_DETAIL=1` for a separate diagnostic trace with scheduler and GPU work.
+Set `PROBE_DIR` to an absolute local directory outside synchronized storage to keep traces and staged data there. The first command stages the game, compiles the test DEX and runs the production opening view. It uses the emulator's MediaCodec decoder and AudioTrack output. The game presents the original H.264 frames by timestamp and follows the 48 kHz playback clock. A static PCM track is decoded by the build from the movie's approved AAC. A device that cannot open the scheduled player can fall back to the embedded movie through VideoView. The intro check requires all 1,260 frames, the full soundtrack, no audio underruns and even spacing of video buffers submitted to SurfaceFlinger. The trace also measures display cadence over the interval between the first and last video submissions. Each presentation test verifies the temporary window is visible and unobscured via WindowManager. Older traces without that evidence cannot pass. The second command runs a single-color control. For a repeat movie check with the same staged inputs, use `bash tests/intro.sh emulator-5594`. To limit measurement overhead, the short traces defer file writes until the end of a normal run. Inspect the trace loss counters and both the presentation and audio results before packaging. Subsequent commands reuse the staged assets and DEX. Restage after changing the game. The panel runs the real Android View in a test window. It links Choreographer callbacks to SurfaceFlinger display frames and estimates effect timing from the Android audio timestamp. The report under `build/neon/panel-*` includes the Perfetto trace, frame counts, dropped or delayed frames, audio samples and effect offsets. The check requires every frame to be accounted for, the same cadence bounds as the offscreen probe below, and estimated cue offsets under 100 ms. Audio timestamps measure the virtual device. Physical speakers and Bluetooth can add latency. Use `PANEL_DETAIL=1` for a separate diagnostic trace with scheduler and GPU work.
 
-During combat, common rain and floor strokes reuse a Canvas cache. Audio reserves recovery capacity, starts with a 30 ms write window and expands that window after underruns. The audio service may adjust it for the route.
+During combat, common rain and floor strokes reuse a Canvas cache. The audio worker primes the first block before playback. It requests a 30 ms write window, adds 10 ms after an underrun and removes 5 ms for each stable second until it reaches its target. The device can adjust the window for the route.
 
 To compare with the older offscreen test, run each command separately on an idle host. The flat control lasts about as long as the level.
 
@@ -97,7 +114,9 @@ The market runs select Adam, move via crew axes and buttons, and require four en
 
 Review the timing thresholds in `tests/MarketProbe.java`. The current screen requires at least 59.5 fps, every submitted frame delivered, p99 at most 21 ms and no gap above 33.5 ms. The audio check requires both cues, activity from the effects mixer, no underruns, stalls or sink changes, a playback rate within 1% and clock deviation under 100 ms. The alert for stalled playback uses samples spaced over 200 ms apart.
 
-After performance and audio acceptance, `./build.sh` signs `build/FamilyForce-Neon-2.2.0.apk` with the existing TV test certificate for upgrade compatibility. The manifest disables debugging by default. Run `python3 tests/check_arcade.py` and `python3 tests/check_likeness.py` to check the output. Test installation over the previous version, the opening, both launchers, input and sustained frame delivery before distribution. This game requires a controller or keyboard for combat. The other Android campaign and Unity app are separate.
+The 2.3.0 emulator tests completed both stages in solo and four-player play. Frame pacing and audio timing varied across runs, including during the opening. Sustained 60 fps on hardware remains unverified.
+
+`./build.sh` signs `build/FamilyForce-Neon-2.3.0.apk` with the existing TV test certificate for upgrade compatibility. The manifest disables debugging by default. Run `python3 tests/check_arcade.py` and `python3 tests/check_likeness.py` to check the output. Test installation over the previous version, the opening, both launchers, input and sustained frame delivery before distribution. This game requires a controller or keyboard for combat. The other Android campaign and Unity app are separate.
 
 For an installed build on a **disposable emulator**, replace the sample serial and run these checks separately. Each restarts the game and changes emulator input and log state. The crew and portrait checks write captures and timings under `build/likeness/`.
 
@@ -129,7 +148,7 @@ The title and thirteen isolated sheets in `Encore/` are byte-identical preview s
 
 The 2172 × 724 isolated PNGs retain their native transparency. The production margin gate flags traces at 1/255. The full-screen title is 1672 × 941. These are local test assets. Keep the original private references and evidence outside all distributable archives. The local records are under `art-pipeline/.local/{team-1213-v1,encore-moves-1213-v1}`.
 
-The 21-second, 1280 × 720 opening combines two Higgsfield shots with music and effects. Source IDs and checksums live in `Cinematic/sources.json`. `tools/opening.py` needs the original clips in `build/encore/`, Python, NumPy and FFmpeg. `tools/score.py` synthesizes six independent loops in `Soundtrack/`, with a shared motif. The menu, market, transit, harbor, palace and boss tempos are 97, 112, 135, 97, 122 and 148 BPM respectively. The normal APK build uses the existing soundtrack and opening directly.
+The 21-second, 1280 × 720 opening combines two Higgsfield shots with music and effects. The 60 fps presentation uses motion interpolation and a mild luma sharpen. Source IDs, the 24 fps master revision, the filter and checksums live in `Cinematic/sources.json`. The staged movie check verifies every presentation timestamp and the unchanged AAC stream. `tools/opening.py` builds an earlier assembly from original clips in `build/encore/` and overwrites the movie, so use a scratch copy for historical reconstruction. `tools/score.py` synthesizes six independent loops in `Soundtrack/`, with a shared motif. The menu, market, transit, harbor, palace and boss tempos are 97, 112, 135, 97, 122 and 148 BPM respectively. The normal APK build uses the existing soundtrack and opening directly.
 
 
 ### Version 1.7 motion

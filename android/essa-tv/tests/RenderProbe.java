@@ -131,6 +131,7 @@ public class RenderProbe {
         AssetManager assets=AssetManager.class.getConstructor().newInstance();
         int id=(int)AssetManager.class.getMethod("addAssetPath",String.class).invoke(assets,ROOT+"data.zip");
         if(id==0)throw new IOException("asset container");
+        if(args[0].equals("intro")){new IntroProbe().run(context,assets);return;}
         if(args[0].equals("sound")){
             EssaActivity.Audio audio=new EssaActivity.Audio(assets);
             try{
@@ -165,6 +166,23 @@ public class RenderProbe {
         },settings);
         try{
             view.attach(new Art(assets));view.layout(0,0,1280,720);
+            if(args[0].equals("gallery")){
+                view.screen=EssaActivity.Arena.GAME;
+                Fight f=view.f;
+                f.hero=Hero.ESSA;f.district=District.SUNDAE;view.display.load(f.district);f.start(false);
+                for(int wave:new int[]{0,4,6}){
+                    f.wave=wave;f.scroll=wave*280;for(Fight.Enemy e:f.foes)e.spawn(0,0,0,false,0);f.court.spawn(f);f.noticeTicks=0;
+                    for(int i=0;i<94;i++)f.step();
+                    capture(view,"court"+wave);
+                }
+                f.district=District.MARKET;view.display.load(f.district);f.start(false);
+                f.noticeTicks=0;f.moving=true;f.x=636;
+                for(int i=0;i<24;i++){
+                    f.face=i<12?1:-1;f.walk=(i%12)/12f;
+                    capture(view,"step"+i);
+                }
+                return;
+            }
             if(args[0].equals("market")){
                 Process.setThreadPriority(Process.THREAD_PRIORITY_DISPLAY);
                 MarketProbe.run(view,Integer.parseInt(args[1]));

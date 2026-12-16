@@ -6,7 +6,22 @@ import java.nio.ShortBuffer;
  * Commands are bounded, and never take a lock across file or device I/O. */
 final class MixBus {
     static final int HZ=48000, FRAMES=480;
-    static final String[] SONGS={"menu","stage_market","stage_transit","stage_harbor","stage_palace","boss"};
+    // One sample every 25 mixed blocks (250 ms). Back off immediately on
+    // starvation, then shed 5 ms per second of uninterrupted playback.
+    static final class OutputWindow {
+        static final int TARGET=3*FRAMES;
+        private int stable;
+        int adjust(int size,int capacity,boolean starved){
+            if(starved){
+                stable=0;
+                return Math.min(capacity,size+FRAMES);
+            }
+            if(size<=TARGET||++stable<4)return size;
+            stable=0;
+            return Math.max(TARGET,size-FRAMES/2);
+        }
+    }
+    static final String[] SONGS={"menu","stage_market","stage_transit","stage_harbor","stage_palace","boss","stage_sundae","boss_sundae"};
     final ShortBuffer[] songs=new ShortBuffer[SONGS.length];
     final short[][] clips;
     private static final class Voice {
@@ -24,6 +39,9 @@ final class MixBus {
     private long mixedFrames;
     long cueFrame;
     private float gain;
+    volatile float intensity;
+    final ShortBuffer[] stems=new ShortBuffer[2];
+    private float layer;
     MixBus(int count){
         clips=new short[count][];
         for(int i=0;i<voices.length;i++)voices[i]=new Voice();
@@ -36,6 +54,12 @@ final class MixBus {
     synchronized void silence(){
         target=current=-1;gain=0;level=1;
         for(Voice v:voices)v.step=0;
+    }
+    // Transition directly to the result cue. A silent block between these two
+    // operations would let the worker pause and flush the playback head.
+    synchronized void finish(int id,float volume){
+        silence();
+        trigger(id,volume,volume,1);
     }
     synchronized void trigger(int id,float left,float right,float pitch){
         cueFrame=mixedFrames;
@@ -68,14 +92,25 @@ final class MixBus {
         boolean active=target>=0||current>=0;
         for(Voice v:voices)if(v.step>0)active=true;
         if(!active){level=1;return false;}
+        final float targetLayer=intensity;
         for(int i=0;i<output.length;i+=2){
+            layer+=(targetLayer-layer)/18240;
             float left=0,right=0;
             if(current!=target&&gain<=0)current=target;
             if(current>=0){
-                gain=current==target?Math.min(.32f,gain+.0005f):Math.max(0,gain-.0005f);
+                float volume=current==target?.32f+(current>=6?-.09f:.055f)*layer:0;
+                gain+=Math.max(-.0005f,Math.min(.0005f,volume-gain));
                 ShortBuffer song=songs[current];
                 int k=head[current];
-                left=gain*song.get(k++);right=gain*song.get(k++);
+                // Derive the 24 kHz rhythm cursor from stereo PCM, including after
+                // looping or a device reconnect. No additional player or timer.
+                float pulse=0;
+                if(current>=6){
+                    ShortBuffer stem=stems[current-6];
+                    int idx=(k/4)%stem.limit();
+                    pulse=stem.get(idx)*gain*layer*2;
+                }
+                left=pulse+gain*song.get(k++);right=pulse+gain*song.get(k++);
                 head[current]=k==song.limit()?0:k;
             }
             for(Voice v:voices){

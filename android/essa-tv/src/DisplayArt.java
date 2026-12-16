@@ -84,7 +84,12 @@ final class DisplayArt {
         boolean arena=a.screen==GAME||a.screen==INTRO||a.screen==PAUSE||a.screen==RESULT;
         if(arena)dest.set(-16-f.scroll,-8,2192-f.scroll,728);
         else dest.set(-26,-17,1306,729);
-        c.drawBitmap(arena?art.street:art.market,null,dest,art.paint);
+        if(arena&&a.shake&&f.transition>35&&f.enhanced()){
+            float zoom=1+Math.min(1,(f.transition-35)/20f)*.035f;
+            c.scale(zoom,zoom,640,425);
+        }
+        if(arena&&f.sundae())art.sundae.background(c,f,a.pacing.busy);
+        else c.drawBitmap(arena?art.street:art.market,null,dest,art.paint);
         if(a.screen==SELECT)select();
         else if(a.screen==GUIDE)guide();
         else{
@@ -177,6 +182,9 @@ final class DisplayArt {
             art.marketBadge(c,2,dest);
             text("4 ENCOUNTERS    /    8 FOES",619,592,22,IVORY);
             route(956,584,70);
+        }else if(district==District.SUNDAE){
+            text("7 ENCOUNTERS    /    3 AREAS",619,592,22,IVORY);
+            for(int i=0;i<7;i++)rect(968+32*i,579,23,6,i==6?GOLD:MINT);
         }
     }
     private void teamStrip(float right,float y,float size){
@@ -206,7 +214,7 @@ final class DisplayArt {
         }
         text("L2   /   O",86,541,22,GOLD);text("Short combo",328,541,23,IVORY);
         text("R2   /   H",86,585,22,GOLD);text("Family attack",328,585,23,IVORY);
-        text("Full power solo or 50 each in co-op",86,620,20,GREY);
+        text("R2 on full blue or shared power   /   R1 at 50 on stages 1 & 2",86,620,20,GREY);
         text("LAST INPUT",727,526,20,MINT);
         text(a.lastInput,727,563,28,IVORY);
         text("Use Legacy if the face buttons are swapped.",726,610,21,GREY);
@@ -307,32 +315,29 @@ final class DisplayArt {
         art.reflection(c,f,null);
         if(!lite)for(Fight.Enemy e:f.foes)if(e.visible())art.reflection(c,f,e);
     }
+    private final RadialGradient warm=new RadialGradient(0,0,1,
+        new int[]{0x10eab688,0x45ebbd97,0x00f0cfb2},new float[]{0,.76f,1},Shader.TileMode.CLAMP);
+    private final RadialGradient cool=new RadialGradient(0,0,1,
+        new int[]{0x0cc6e7ef,0x48acddeb,0x00b0eaf2},new float[]{0,.76f,1},Shader.TileMode.CLAMP);
     private void danger(Fight.Enemy e){
         if(e.state!=Fight.WINDUP&&(e.state!=Fight.STRIKE||e.age>16))return;
+        boolean shock=e.pattern==Fight.SHOCK,rush=e.pattern==Fight.RUSH;
         float progress=e.state==Fight.WINDUP?e.age/(float)e.wind:1;
-        if(e.pattern==Fight.SHOCK){
-            float w=Fight.SHOCK_RANGE,h=Fight.SHOCK_DEPTH;
-            pen.setColor(0x64ef3c18);c.drawOval(e.x-w,e.y-h,e.x+w,e.y+h,pen);
-            pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(4);pen.setColor(GOLD);
-            c.drawOval(e.x-w,e.y-h,e.x+w,e.y+h,pen);
-            if(e.state==Fight.STRIKE)progress=Math.min(1,e.age/8f);
-            pen.setColor(IVORY);pen.setStrokeWidth(6);
-            c.drawOval(e.x-w*progress,e.y-h*progress,e.x+w*progress,e.y+h*progress,pen);
-            pen.setStyle(Paint.Style.FILL);
-        }else if(e.pattern==Fight.RUSH){
-            float w=Math.abs(e.end-e.launch)+140,h=Fight.RUSH_DEPTH;
-            c.save();c.translate(e.launch,e.y);c.scale(e.face,1);
-            rect(0,-h,w,h*2,0x77e3371b);
-            rect(0,-h,w,3,GOLD);rect(0,h-3,w,3,GOLD);
-            for(int i=64;i<w-14;i+=45){
-                path.rewind();path.moveTo(i,-15);path.lineTo(i+14,0);path.lineTo(i,15);
-                pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(6);
-                pen.setColor(i<w*progress?IVORY:0x7fffbc4e);c.drawPath(path,pen);
-            }
-            pen.setStyle(Paint.Style.FILL);c.restore();
-        }
+        boolean ice=e.pattern==Fight.FROST||e.pattern==Fight.CHILL||e.duet;
+        float r=shock?Fight.SHOCK_RANGE:(rush?Math.abs(e.end-e.launch)+140:e.reach())*.5f;
+        float h=shock?Fight.SHOCK_DEPTH:rush?Fight.RUSH_DEPTH:e.depth();
+        float alpha=e.state==Fight.STRIKE?Math.min(1,(16-e.age)/8f):Math.min(1,progress*4);
+        c.save();c.translate((rush?e.launch:e.x)+(shock?0:e.face*r),e.y);
+        c.save();c.scale(r,h);
+        pen.setShader(ice?cool:warm);pen.setAlpha((int)(225*alpha));c.drawCircle(0,0,1,pen);
+        pen.setShader(null);c.restore();
+        pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(1.65f);
+        pen.setColor(ice?0xffd3eff5:0xffffdbc1);pen.setAlpha((int)((66+68*progress)*alpha));
+        c.drawArc(-r*.93f,-h*.93f,r*.93f,h*.93f,90-180*progress,360*progress,false,pen);
+        pen.setAlpha(255);pen.setStyle(Paint.Style.FILL);c.restore();
     }
     private void special(Fight f){
+        if(f.grab!=null&&!f.linked)return;
         if(f.linked){
             float p=Fight.clamp((f.age-7)/9f,0,1);
             pen.setStyle(Paint.Style.STROKE);
@@ -389,16 +394,25 @@ final class DisplayArt {
                 if(a.shake)weather();
             }
         }
+        if(f.sundae()&&!a.pacing.busy){
+            for(int i=0;i<f.players;i++)art.reflection(c,f.team[i],null);
+            for(Fight.Enemy e:f.foes)if(e.visible())art.reflection(c,f,e);
+        }
         for(Fight.Enemy e:f.foes)if(e.hp>0)danger(e);
-        if(f.wave==3&&f.rest>52&&!f.practice){
+        if(f.bossWave()&&f.rest>52&&!f.practice){
             float t=Fight.clamp((90-f.rest)/13f,0,1);
             float extent=390*(1-(1-t)*(1-t));
             rect(640-extent,194,2*extent,60,GLASS);
             rect(640-extent,191,2*extent,3,GOLD);
             if(t>.7f)center(f.district.names[2],640,236,34,GOLD);
         }
-        if(f.market()&&f.travel)rect(0,Fight.FORK-1,1280,2,0x66ffffff);
+        if(f.enhanced()&&f.travel)rect(0,f.sundae()?594:Fight.FORK-1,1280,2,0x66ffffff);
         if(f.showCrate())art.encore.crate(c,f);
+        if(f.prize>0&&!f.travel&&f.transition==0){
+            float y=f.crateY-43+4*(float)Math.sin(f.clock*.11);
+            pen.setColor(0xd5223b4b);c.drawCircle(f.crateX,y,18,pen);
+            rect(f.crateX-3,y-11,6,22,MINT);rect(f.crateX-11,y-3,22,6,MINT);
+        }
         int count=0;
         for(int i=0;i<f.players;i++){
             Fight h=f.team[i];
@@ -408,8 +422,12 @@ final class DisplayArt {
             order[j]=h;
         }
         for(Fight.Enemy e:f.foes)if(e.visible())art.shadow(c,e.x,e.y,84);
-        Fight.Enemy first=f.foes[0].y<f.foes[1].y?f.foes[0]:f.foes[1];
-        Fight.Enemy second=first==f.foes[0]?f.foes[1]:f.foes[0];
+        int visible=0;
+        for(Fight.Enemy e:f.foes)if(e.visible()){
+            int j=visible++;
+            while(j>0&&rivals[j-1].y>e.y){rivals[j]=rivals[j-1];j--;}
+            rivals[j]=e;
+        }
         if(f.guestVisible()){
             Fight h=f.helper;
             art.shadow(c,h.x,h.y,72*h.hero.scale);
@@ -420,12 +438,10 @@ final class DisplayArt {
         int next=0;
         for(int i=0;i<count;i++){
             Fight h=order[i];
-            if(next==0&&first.y<=h.y){if(first.visible())art.enemy(c,first,f.clock);next++;}
-            if(next==1&&second.y<=h.y){if(second.visible())art.enemy(c,second,f.clock);next++;}
+            while(next<visible&&rivals[next].y<=h.y)art.enemy(c,rivals[next++],f.clock);
             hero(h);
         }
-        if(next==0&&first.visible())art.enemy(c,first,f.clock);
-        if(next<=1&&second.visible())art.enemy(c,second,f.clock);
+        while(next<visible)art.enemy(c,rivals[next++],f.clock);
         for(int i=0;i<count;i++)art.sparks(c,order[i]);
         for(Fight.Enemy e:f.foes)if(e.ice>0){
             float y=Math.max(248,e.y-(e.boss?309:245));
@@ -437,15 +453,16 @@ final class DisplayArt {
             String cue=e.pattern==Fight.RUSH?"DODGE":e.armored?"EVADE":"GUARD";
             if(e.pattern==Fight.SHOCK)cue=e.wind-e.age>Fight.JUMP_CUE?"READY":"JUMP";
             float w=152;
-            plate(x-w/2,y,w,42,GOLD);
-            if(cue.equals("READY"))center(cue,x,y+30,26,INK);
+            plate(x-w/2,y,w,42,0xc52a3245);
+            if(cue.equals("READY"))center(cue,x,y+30,24,IVORY);
             else{
                 button(cue.equals("JUMP")?2:cue.equals("GUARD")?4:3,x-43,y+21);
-                center(cue,x+18,y+29,23,INK);
+                center(cue,x+18,y+29,22,IVORY);
             }
-            rect(x-w/2,y+42,w,6,INK);rect(x-w/2,y+42,w*e.age/e.wind,6,RED);
+            rect(x-w/2,y+42,w,3,INK);rect(x-w/2,y+42,w*e.age/e.wind,3,0xbad5dbe0);
         }
     }
+    private final Fight.Enemy[] rivals=new Fight.Enemy[5];
     private final Fight[] order=new Fight[4];
     private void hero(Fight h){
         int seat=0;while(f.team[seat]!=h)seat++;
@@ -464,9 +481,9 @@ final class DisplayArt {
             }
         }
         if(h.action==Fight.BURST&&h.age>=6&&h.age<(h.linked?32:25))special(h);
-        if(a.shake&&!a.pacing.busy&&h.action==Fight.DASH&&h.age<13){
+        if(a.shake&&!a.pacing.busy&&(h.action==Fight.DASH||h.blitz||h.action==Fight.BURST&&!h.linked&&(h.hero==Hero.SULAIMAN||h.hero==Hero.ADAM))&&h.age<13){
             for(int j=a.pacing.lighter?1:3;j>0;j--){
-                c.save();c.translate(-j*h.dashX*18,-j*h.dashY*12);
+                c.save();c.translate(-j*(h.action==Fight.DASH?h.dashX:h.face)*18,h.action==Fight.DASH?-j*h.dashY*12:0);
                 art.afterimage(c,h,(4-j)*26);c.restore();
             }
         }
@@ -506,12 +523,13 @@ final class DisplayArt {
         plate(x-22,y,1232-x,side,GLASS);
         badge(1216-side,y,side,accent,e.type);
         if(boss){
-            text(f.phaseTwo?"BOSS   /   PHASE  2":"BOSS",x,y+24,19,accent);
+            text(f.enhanced()?(Sundae.phase(e)==3?"PHASE 3   /   CORE":Sundae.phase(e)==2?(f.sundae()?"PHASE 2   /   DUET":"PHASE 2   /   SURGE"):"PHASE 1") : f.phaseTwo?"BOSS   /   PHASE  2":"BOSS",x,y+24,19,accent);
             text(f.district.names[e.type],x,y+53,25,IVORY);
         }else text(f.district.names[e.type],x,y+28,23,IVORY);
-        number(e.hp,3,x+w,y+(boss?52:28),23,accent,Paint.Align.RIGHT);
+        number(e.hp,e.hp>=1000?4:3,x+w,y+(boss?52:28),23,accent,Paint.Align.RIGHT);
         bar(x,y+(boss?66:38),w,boss?20:14,e.hp,e.trail,e.max,attacking?GOLD:RED);
-        if(boss&&f.market())rect(x+w*.5f-2,y+63,4,26,IVORY);
+        if(boss&&f.enhanced())for(int i=1;i<=2;i++)rect(x+w*i/3-2,y+63,4,26,IVORY);
+
     }
     private static final int[] BUTTONS={0xffff93d1,0xff59ffcc,0xff80c6ff,0xffff7167};
     private void button(int key,float x,float y){
@@ -535,11 +553,12 @@ final class DisplayArt {
         button(key,x,664);text(label,x+28,672,22,IVORY);
     }
     private void route(float x,float y,float span){
-        for(int i=0;i<4;i++){
+        if(f.sundae())span*=.5f;
+        for(int i=0;i<f.district.waves();i++){
             float left=x+i*span;
             boolean done=i<f.wave||i==f.wave&&(f.transition>0||f.travel||f.won);
             int color=done?MINT:i==f.wave?GOLD:0xff545974;
-            if(i<3){
+            if(i<f.district.waves()-1){
                 rect(left,y-2,span,4,0xff545974);
                 float part=i<f.wave?1:i==f.wave&&f.travel?f.progress():0;
                 rect(left,y-2,span*part,4,MINT);
@@ -553,13 +572,13 @@ final class DisplayArt {
     }
     private void fork(){
         plate(369,167,542,86,GLASS);
-        center(NEXT[f.wave],640,201,26,GOLD);
+        center(f.sundae()?Sundae.NAMES[f.wave+1]:NEXT[f.wave],640,201,26,GOLD);
         center("Move right in the lane you want",640,234,22,IVORY);
 
         float x=f.x>830?78:900;
         for(int i=0;i<2;i++){
             boolean on=f.upperLane()==(i==0);
-            float y=429+126*i;
+            float y=f.sundae()?504+106*i:429+126*i;
             int accent=i==0?GOLD:MINT;
             plate(x,y,295,62,on?accent:GLASS);
             String reward=f.laneLabel(i==0);
@@ -586,8 +605,13 @@ final class DisplayArt {
             int life=hp<=h.hero.hp/4?RED:MINT;
             if(life==RED&&hp>0&&a.shake&&f.clock%42<12)life=GOLD;
             bar(bx,y+(multi?25:32),w,multi?12:17,hp,h.healthTrail,h.hero.hp,life);
-            bar(bx,y+(multi?45:60),multi?w:w-85,9,h.power,0,100,GOLD);
-            if(!multi)text(h.power>=100?"R1 MAX":"POWER",bx+w-72,y+70,18,h.power>=100?GOLD:GREY);
+            bar(bx,y+(multi?42:55),multi?w:w-85,8,h.power,0,100,GOLD);
+            if(f.enhanced()){
+                float meter=multi?w:w-85;
+                rect(bx,y+(multi?53:68),meter,4,0xff354057);
+                rect(bx,y+(multi?53:68),meter*h.sync/100,4,0xff87cff3);
+            }
+            if(!multi)text(h.sync==100?"R2 LINK":h.power>=h.specialCost()?"R1 GO":"POWER",bx+w-72,y+70,18,h.sync==100?MINT:h.power>=h.specialCost()?GOLD:GREY);
         }
         if(f.bonusTicks>0&&f.solo()){
             plate(69,141,211,41,MINT);center(f.bonus,174,169,22,INK);
@@ -599,9 +623,17 @@ final class DisplayArt {
             route(550,100,60);
         }
         int row=0;
-        for(Fight.Enemy e:f.foes)if(e.hp>0)rival(e,39+row++*72);
+        for(Fight.Enemy e:f.foes)if(e.hp>0){
+            if(row<3||e.boss)rival(e,39+row*72);
+            else{
+                float x=942+(row-3)*145;
+                badge(x,255,42,e.ice>0?MINT:GOLD,e.type);
+                bar(x+46,271,80,10,e.hp,e.trail,e.max,RED);
+            }
+            row++;
+        }
         if(f.travel){
-            if(f.market()){fork();return;}
+            if(f.enhanced()){fork();return;}
             float go=1038+(float)Math.sin(a.animation*.15)*8;
             plate(go,187,164,58,GOLD);text("GO  >>",go+27,229,36,INK);
             center("MOVE RIGHT TO CONTINUE",640,672,23,IVORY);
@@ -621,9 +653,9 @@ final class DisplayArt {
             plate(192,641,896,46,GLASS);
             center("L2   SHORT COMBO           R1   SPECIAL           R2   FAMILY ATTACK",640,672,22,IVORY);
         }else if(f.linkTime>0){
-            center("F A M I L Y   F O R C E",640,663,32,GOLD);
+            center(f.noticeTicks>0?f.notice:"F A M I L Y   F O R C E",640,663,28,GOLD);
         }else if(f.linkReady()){
-            plate(376,640,528,45,GLASS);center(f.solo()?"R1   SPECIAL        /        R2   FAMILY ATTACK":"R2    FAMILY ATTACK READY",640,671,22,GOLD);
+            plate(376,640,528,45,GLASS);center(f.solo()&&f.power>=f.specialCost()?"R1   SPECIAL        /        R2   FAMILY ATTACK":"R2    FAMILY ATTACK READY",640,671,22,GOLD);
         }
     }
     private void intro(){
@@ -647,7 +679,7 @@ final class DisplayArt {
         c.drawColor(0xa3090c1d);plate(311,97,658,512,GLASS);
         center("PAUSED",640,188,60,GOLD);
         center(a.disconnected?"CONTROLLER LOST  /  RECONNECT TO PLAY":f.practice?"TRAINING":f.district.title,640,231,23,MINT);
-        if(f.market()&&!a.disconnected)center(Fight.MARKET_NAMES[f.wave],640,261,20,IVORY);
+        if(f.enhanced()&&!a.disconnected)center(f.sundae()?Sundae.NAMES[f.wave]:Fight.MARKET_NAMES[f.wave],640,261,20,IVORY);
         menu(426,277,420,68);
         for(int i=0;i<f.players;i++){
             Fight h=f.team[i];
@@ -686,13 +718,13 @@ final class DisplayArt {
         text(a.record?"NEW RECORD":"SCORE",88,176,23,GOLD);
         number(f.score,7,84,244,64,IVORY,Paint.Align.LEFT);
         text("BEST   "+a.high,90,283,23,GREY);
-        if(f.won&&f.market()){
+        if(f.won&&f.enhanced()){
             plate(493,159,145,121,INK);center("RANK",565,190,22,IVORY);
             center(f.grade(),565,260,76,GOLD);
-        }else if(!f.won)center("FOES  "+f.defeated+(f.market()?" / 8":" / 6"),547,227,25,IVORY);
+        }else if(!f.won)center("FOES  "+f.defeated+(f.market()?" / 8":f.sundae()?" / "+f.totalFoes():" / 6"),547,227,25,IVORY);
         rect(86,308,553,3,0x66525e88);
         text("BEST COMBO",88,350,21,GREY);text(f.bestChain+" HITS",88,388,29,IVORY);
-        text(f.market()?"FLAWLESS":"DEFEATED",294,350,21,GREY);text(f.market()?f.perfect+" / 4":f.defeated+" / 6",294,388,29,MINT);
+        text(f.market()?"FLAWLESS":"DEFEATED",294,350,21,GREY);text(f.market()?f.perfect+" / 4":f.defeated+" / "+f.totalFoes(),294,388,29,MINT);
         text("TIME",496,350,21,GREY);text(f.clock/60+" s",496,388,29,IVORY);
         menu(77,439,501,74);
     }

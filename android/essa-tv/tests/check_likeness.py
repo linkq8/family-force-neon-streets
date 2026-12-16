@@ -15,7 +15,7 @@ cast=(ROOT/'src/Cast.java').read_text()
 heroes=['Essa','Adam','Shaikha','Sulaiman']
 robots=['Grunt','LanternCourier','MarketEnforcer']
 alpha={}
-apk_path=ROOT/'build/FamilyForce-Neon-2.2.0.apk'
+apk_path=ROOT/'build/FamilyForce-Neon-2.3.0.apk'
 with zipfile.ZipFile(apk_path) as apk:
     for file in ART.glob('*.png'):
         if file.stem=='Promenade-Dusk-v1':continue

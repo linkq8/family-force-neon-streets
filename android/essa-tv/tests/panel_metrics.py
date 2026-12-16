@@ -102,6 +102,19 @@ def analyze(folder):
     summary = dict(vsync=ticks, display=display, trace_errors=errors)
     log = (folder / "probe.log").read_text()
     if "players=0" not in log:
+        if "logic_ns" in rows[0]:
+            def cost(ns):
+                milliseconds = sorted(v/1e6 for v in ns)
+                return dict(median_ms=statistics.median(milliseconds),
+                            p99_ms=milliseconds[len(milliseconds)*99//100],
+                            max_ms=milliseconds[-1], over_budget=sum(v>1000/60 for v in milliseconds))
+            summary["main_thread"] = {
+                "simulation": cost(r["logic_ns"] for r in rows),
+                "canvas": cost(r["record_ns"] for r in rows),
+                "cpu": cost(r["cpu_ns"] for r in rows),
+                "callback_delay": cost(r["begin"]-r["vsync"] for r in rows),
+                "no_canvas": sum(r["record_ns"]==0 for r in rows),
+            }
         events = event_times(rows, surfaces)
         save(folder / "sync.csv", events)
         if not events:
@@ -115,9 +128,15 @@ def analyze(folder):
                                 median_event_ms=statistics.median(deltas),
                                 max_event_ms=max(deltas), worst_clock_ms=drift,
                                 underruns=max(r["underruns"] for r in audio))
+        players = int(log.split(" players=")[1].split()[0])
+        palace = any(row["wave"] == 6 for row in rows)
+        expected = f"RESULT won=true mask=127 defeats={26 + (players-1)*6}" if palace else "RESULT won=true mask=15 defeats=8"
+        tracks = {r["current_track"] for r in audio}
         ok = (ok and hits > 0 and max(deltas) < 100 and drift < 100
-              and "RESULT won=true mask=15 defeats=8" in log)
-    summary["passed"] = bool(ok and "PASS callbacks" in log)
+              and expected in log and ({6, 7} if palace else {1, 5}) <= tracks)
+    proof = folder / "visibility.txt"
+    summary["visible"] = proof.exists() and "CONFIRMED FFMarketPanel" in proof.read_text()
+    summary["passed"] = bool(ok and summary["visible"] and "PASS callbacks" in log)
     (folder / "assessment.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(folder.name, summary)
     return summary["passed"]

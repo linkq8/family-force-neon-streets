@@ -17,7 +17,7 @@ listing = Path(log).read_text().splitlines()
 base = float(next(l for l in reversed(listing) if 'RecArcade: start' in l).split()[0])+delay
 changes=[]
 count=0
-with zipfile.ZipFile('build/FamilyForce-Neon-2.2.0.apk') as apk, tempfile.TemporaryDirectory() as folder:
+with zipfile.ZipFile('build/FamilyForce-Neon-2.3.0.apk') as apk, tempfile.TemporaryDirectory() as folder:
     def sound(name):
         file = apk.extract('assets/'+name,folder)
         pcm = run('ffmpeg','-v','error','-i',file,'-ac','2','-ar',str(rate),'-f','f32le','-')

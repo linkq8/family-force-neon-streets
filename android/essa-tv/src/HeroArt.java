@@ -123,7 +123,7 @@ final class HeroArt {
             case Fight.PUNCH:
             case Fight.KICK:
             case Fight.LEAP:
-                key=StrikeMotion.key(f.action,t,f.hero==Hero.ADAM);
+                key=f.air&&t>=11&&t<=23?(t<15?StrikeMotion.DRIVE:StrikeMotion.CROSS):StrikeMotion.key(f.action,t,f.hero==Hero.ADAM);
                 if(f.hero==Hero.ADAM&&key==StrikeMotion.AIR)key=ADAM_AIR;
                 x+=StrikeMotion.shift(f);
                 break;

@@ -4,11 +4,11 @@ package com.familyforce.essa.tv;
 final class MarketMotion {
     private MarketMotion(){}
     // Each half starts at heel contact. Reuse only true passing phases between contacts.
-    private static final int[] ESSA={12,13,StrikeMotion.COUNT,14,15,StrikeMotion.COUNT+1};
+    private static final int[] ESSA={12,13,14,15};
     private static final int[] FAMILY={8,9,9,10,12,11,13,13};
     private static final int[] LEFT={8,9,9,10,12,13,11,11};
     static int heroStep(Hero hero,float cycle,int face){
-        if(hero==Hero.ESSA)return ESSA[(int)(cycle*6)%6];
+        if(hero==Hero.ESSA)return ESSA[(int)(cycle*4+.5f)&3];
         int i=(int)(cycle*8)&7;
         if(hero==Hero.ADAM)return 8+i;
         return hero==Hero.SULAIMAN&&face<0?LEFT[i]:FAMILY[i];

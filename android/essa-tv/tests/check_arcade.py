@@ -5,16 +5,27 @@ root=Path(__file__).resolve().parents[1]
 activity=(root/'src/EssaActivity.java').read_text()
 clips=re.findall('"([a-z]+)"',activity.split('CLIPS={')[1].split('};')[0])
 assert len(clips)==len(set(clips))==18
-with zipfile.ZipFile(root/'build/FamilyForce-Neon-2.2.0.apk') as apk:
+with zipfile.ZipFile(root/'build/FamilyForce-Neon-2.3.0.apk') as apk:
     files=set(apk.namelist())
     assert not any(name.lower().endswith(('.jpg','.jpeg','.heic')) or 'photos/' in name for name in files)
-    tracks=("menu","boss","stage_market","stage_transit","stage_harbor","stage_palace")
-    for track in tracks:
+    tracks={name:root/"Soundtrack"/(name+".ogg") for name in
+            ("menu","boss","stage_market","stage_transit","stage_harbor","stage_palace")}
+    tracks.update(stage_sundae=root/"Sundae/Sugar-Rush.mp3",boss_sundae=root/"Sundae/Twin-Reactor.mp3")
+    for track,source in tracks.items():
         song=apk.getinfo("assets/"+track+".pcm")
         assert song.compress_type==zipfile.ZIP_STORED
-        decoded=subprocess.check_output(["ffmpeg","-v","error","-nostdin","-i",str(root/"Soundtrack"/(track+".ogg")),"-ar","48000","-ac","2","-f","s16le","-"])
+        decoded=subprocess.check_output(["ffmpeg","-v","error","-nostdin","-i",str(source),"-ar","48000","-ac","2","-f","s16le","-"])
         assert len(decoded)%4==0 and apk.read(song)==decoded
-    assert len({hashlib.sha256(apk.read("assets/"+t+".pcm")).digest() for t in tracks})==6
+    assert len({hashlib.sha256(apk.read("assets/"+t+".pcm")).digest() for t in tracks})==8
+    for png in (root/"Sundae").glob("*.png"):
+        asset="assets/stage_sundae.png" if png.stem=="promenade" else "assets/Sundae/"+png.name
+        assert apk.read(asset)==png.read_bytes(),asset
+    for stem,size in (("pulse",720000),("duet",640000),("opening",4032000)):
+        audio=apk.getinfo("assets/Sundae/"+stem+".pcm")
+        assert audio.compress_type==zipfile.ZIP_STORED and audio.file_size==size,stem
+    opening_pcm=subprocess.check_output(["ffmpeg","-v","error","-nostdin","-i",
+            str(root/"Cinematic/opening.mp4"),"-vn","-t","21","-ar","48000","-ac","2","-f","s16le","-"])
+    assert apk.read("assets/Sundae/opening.pcm")==opening_pcm
     for name in ("Home","Calm","Strike"):
         assert apk.read("assets/"+name+".png")==(root/"Neon"/(name+".png")).read_bytes()
     for name in ("move","confirm"):
@@ -68,4 +79,4 @@ with zipfile.ZipFile(root/'build/FamilyForce-Neon-2.2.0.apk') as apk:
             assert len([n for n in pages if '-'+group+'-' in n])==1,pages
     assert not any('Family-Arcade' in n for n in files)
     print('PASS: 60 pages plus 3 approved menu screens byte-identical, four cast sets, three fully renewed market robots and no superseded menu art')
-    print('PASS 6 decoded stereo loops, 18 distinct PCM clips, onset, end, peak, native artwork checksums, no raw photo paths')
+    print('PASS Sundae Palace art, intro PCM, 8 decoded stereo loops, 18 distinct PCM clips, onset, end, peak, native artwork checksums, no raw photo paths')
