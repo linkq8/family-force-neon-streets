@@ -1,12 +1,20 @@
 # Family Force • Heroes on Android TV
 
-**Neon · Sundae Palace 2.3.0 · Android TV and phones with a controller · 1–4 local players.** This source tree targets the existing offline package `com.familyforce.essa.tv`. The approved title and both focus states are in `Neon/`. The HUD uses crops from the calm lineup. The stage and combat art keep their original files. Android selects the FF launcher mark and banner from `res/` using television and density qualifiers.
+**Neon · Sundae Palace 2.3.1 · Android TV and touchscreen phones · 1–4 local players.** This source tree targets the existing offline package `com.familyforce.essa.tv`. The approved title and both focus states are in `Neon/`. The HUD uses crops from the calm lineup. The stage and combat art keep their original files. Android selects the FF launcher mark and banner from `res/` using television and density qualifiers.
 
 The opening presents the approved 720p mix B at 60 fps. Native video playback owns the screen until completion or skip. Game frames, audio preparation and art loading resume afterwards. The art worker prepares the heroes, market and palace before the district picker becomes available. This adds a loading interval after the movie and keeps PNG decoding out of both stage transitions. Combat runs on a 60 Hz simulation clock. Late frames reduce ambient detail in two steps without changing inputs, attack windows, timing or hazard indicators. The frame rate request is a preference. Verify frame delivery on hardware before shipping.
 
 The audio thread streams eight approved loops and mixes up to eight pitched, panned effects through one stereo output. A device failure discards the sink and retries with backoff, keeping the current cue. The build decodes the approved Vorbis and MP3 music to 48 kHz PCM to avoid opening codecs or allocating new audio outputs during combat. The palace rhythm stems share the song cursor. Combat pressure and boss phase control the mix. The film keeps its own audio during the intro.
 
-The opening plays at launch. Press Cross or Enter to skip it. **Settings → Play Intro** shows it again and returns to Settings. **Play** opens the roster and district picker. **Training** gives you a passive target and a full meter. **Settings** lets you check buttons and change layout, sound, motion and rumble.
+The opening plays at launch. Tap the screen or press Cross or Enter to skip it. **Settings → Play Intro** shows it again and returns to Settings. **Play** opens the roster and district picker. **Training** gives you a passive target and a full meter. **Settings** lets you check buttons and change layout, sound, motion and rumble.
+
+## Touchscreen play
+
+Tap **Play** or **Training**, tap a portrait, then **Ready**. Tap a stage to see its preview and tap **Start**. Tap the stage card to skip it. In combat, drag the left stick while tapping an attack. Hold **Guard** to block. **Dash** evades, **Combo** starts the short sequence, **Special** spends power and **Link** calls the family attack. Tap the pause icon to resume, restart, review controls or leave.
+
+The game keeps a 16:9 arena. The buttons move into two columns along the side of wide cover screens and two rows along the bottom when unfolded. After resizing, lift and place your thumbs again. Touch controls player one. Other players can join with controllers on the roster. Using the primary controller hides the overlay. Touch the screen to bring it back.
+
+Run `bash tests/probe.sh emulator-5594 touch` on a disposable Android 14 emulator. The probe sends multi-pointer Android events and captures the two Fold6 viewport sizes and 1280×720. It checks menus, combat, release order, cancellation, resizing and controller handoff. Verify the installed app separately on a phone.
 
 ## Local play
 
@@ -116,7 +124,7 @@ Review the timing thresholds in `tests/MarketProbe.java`. The current screen req
 
 The 2.3.0 emulator tests completed both stages in solo and four-player play. Frame pacing and audio timing varied across runs, including during the opening. Sustained 60 fps on hardware remains unverified.
 
-`./build.sh` signs `build/FamilyForce-Neon-2.3.0.apk` with the existing TV test certificate for upgrade compatibility. The manifest disables debugging by default. Run `python3 tests/check_arcade.py` and `python3 tests/check_likeness.py` to check the output. Test installation over the previous version, the opening, both launchers, input and sustained frame delivery before distribution. This game requires a controller or keyboard for combat. The other Android campaign and Unity app are separate.
+`./build.sh` signs `build/FamilyForce-Neon-2.3.1.apk` with the existing TV test certificate for upgrade compatibility. The manifest disables debugging by default. Run `python3 tests/check_arcade.py` and `python3 tests/check_likeness.py` to check the output. Test installation over the previous version, the opening, both launchers, input and sustained frame delivery before distribution. This game requires a controller or keyboard for combat. The other Android campaign and Unity app are separate.
 
 For an installed build on a **disposable emulator**, replace the sample serial and run these checks separately. Each restarts the game and changes emulator input and log state. The crew and portrait checks write captures and timings under `build/likeness/`.
 

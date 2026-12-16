@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.familyforce.essa.tv" android:versionName="2.3.0" android:versionCode="12">
+    package="com.familyforce.essa.tv" android:versionName="2.3.1" android:versionCode="13">
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
@@ -8,9 +8,9 @@
     <application android:label="Family Force • Heroes" android:appCategory="game" android:hardwareAccelerated="true"
         android:banner="@drawable/tv_banner" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
-        <activity android:name=".EssaActivity" android:exported="true" android:screenOrientation="landscape"
+        <activity android:name=".EssaActivity" android:exported="true" android:screenOrientation="sensorLandscape" android:resizeableActivity="true"
             android:enableOnBackInvokedCallback="false"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|uiMode">
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

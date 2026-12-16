@@ -166,6 +166,7 @@ public class RenderProbe {
         },settings);
         try{
             view.attach(new Art(assets));view.layout(0,0,1280,720);
+            if(args[0].equals("touch")){TouchProbe.run(view);return;}
             if(args[0].equals("gallery")){
                 view.screen=EssaActivity.Arena.GAME;
                 Fight f=view.f;

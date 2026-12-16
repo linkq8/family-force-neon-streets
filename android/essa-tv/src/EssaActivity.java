@@ -29,7 +29,7 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             intro=view;
             root.addView(view,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
             skip=new TextView(this);
-            skip.setText("  ✕   SKIP  ");skip.setTextColor(Color.WHITE);skip.setTextSize(16);
+            skip.setText(arena.touch.visible?"  TAP TO SKIP  ":"  ✕   SKIP  ");skip.setTextColor(Color.WHITE);skip.setTextSize(16);
             skip.setBackgroundColor(0xb0091024);
             FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.END|Gravity.BOTTOM);
             lp.setMargins(0,0,66,42);root.addView(skip,lp);
@@ -92,6 +92,17 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
     }
     @Override public void onInputDeviceAdded(int id){}
     @Override public void onInputDeviceChanged(int id){}
+    @Override public boolean dispatchTouchEvent(MotionEvent event){
+        // The video SurfaceView can occupy only part of a foldable's window.
+        if(intro!=null){
+            if(event.getActionMasked()==MotionEvent.ACTION_UP){
+                arena.touch.visible=true;
+                finishIntro();
+            }
+            return true;
+        }
+        return super.dispatchTouchEvent(event);
+    }
     @Override public boolean dispatchKeyEvent(KeyEvent event){
         if(intro!=null){
             int k=event.getKeyCode();
@@ -151,11 +162,14 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
         boolean cinema;
         private boolean active;
         final Crew crew=new Crew();
+        final TouchPad touch;
         private int latch;
         final FrameClock pacing=new FrameClock();
         Arena(Context context,SharedPreferences settings){
             super(context);setFocusable(true);requestFocus();
             loading.setTextAlign(Paint.Align.CENTER);loading.setTextSize(26);loading.setColor(0xffffc633);
+            touch=new TouchPad(context.getPackageManager().hasSystemFeature(
+                    android.content.pm.PackageManager.FEATURE_TOUCHSCREEN));
             prefs=settings;
             f.hero=Hero.saved(prefs.getString("hero","ESSA"));
             for(Hero h:Hero.ALL)best[h.ordinal()]=prefs.getInt(h.scoreKey,0);
@@ -184,7 +198,7 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             resetControls();
         }
         private void resetControls(){
-            crew.clear();latch=0;
+            crew.clear();touch.clear();latch=0;
             for(int i=0;i<f.players;i++){
                 Fight h=f.team[i];h.guard=false;h.dx=h.dy=0;h.buffer=0;
             }
@@ -287,12 +301,71 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
         }
         private void rumble(int i){
             if(!shake)return;
+            if(crew.ids[i]==TouchPad.DEVICE)return;
             InputDevice d=InputDevice.getDevice(crew.ids[i]);
             if(d==null)return;
             try{
                 android.os.Vibrator v=d.getVibrator();
                 if(v.hasVibrator())v.vibrate(android.os.VibrationEffect.createOneShot(42,118));
             }catch(SecurityException ignored){}
+        }
+        private void positionControls(WindowInsets insets){
+            int l=0,t=0,r=0,b=0;
+            if(insets!=null&&android.os.Build.VERSION.SDK_INT>=29){
+                android.graphics.Insets safe=insets.getMandatorySystemGestureInsets();
+                l=safe.left;t=safe.top;r=safe.right;b=safe.bottom;
+            }
+            if(insets!=null&&android.os.Build.VERSION.SDK_INT>=28&&insets.getDisplayCutout()!=null){
+                DisplayCutout cut=insets.getDisplayCutout();
+                l=Math.max(l,cut.getSafeInsetLeft());r=Math.max(r,cut.getSafeInsetRight());
+                t=Math.max(t,cut.getSafeInsetTop());b=Math.max(b,cut.getSafeInsetBottom());
+            }
+            touch.layout(getWidth(),getHeight(),getResources().getDisplayMetrics().density,l,t,r,b);
+            invalidate();
+        }
+        @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
+            positionControls(getRootWindowInsets());
+        }
+        @Override public WindowInsets onApplyWindowInsets(WindowInsets insets){
+            positionControls(insets);
+            return super.onApplyWindowInsets(insets);
+        }
+        @Override protected void onConfigurationChanged(android.content.res.Configuration config){
+            super.onConfigurationChanged(config);
+            positionControls(getRootWindowInsets());
+        }
+        @Override public boolean onTouchEvent(MotionEvent event){
+            if(cinema||display==null)return true;
+            if(event.getActionMasked()==MotionEvent.ACTION_DOWN){
+                touch.visible=true;invalidate();
+            }
+            if(screen==GAME){
+                if(touch.combat(f,event))pause();
+                return true;
+            }
+            int target=touch.menu(this,event);
+            if(target==TouchPad.NO_HIT)return true;
+            if(target==TouchPad.BACK){back();return true;}
+            if(screen==HOME)menuDevice=TouchPad.DEVICE;
+            if(screen==PAUSE&&disconnected&&target!=3){
+                if(crew.ids[0]==Crew.NONE)crew.ids[0]=TouchPad.DEVICE;
+                disconnected=crew.vacancy()>=0;
+                if(disconnected)return true;
+            }
+            if(target==TouchPad.ACCEPT){confirm();return true;}
+            if(screen==ROSTER){
+                pick(0,target-crew.picks[0].ordinal());
+            }else if(screen==SELECT){
+                choice=target;audio.play(Audio.MOVE);
+            }else{
+                choice=target;
+                if(screen==GUIDE)lastInput="TOUCH";
+                confirm();
+            }
+            invalidate();return true;
+        }
+        private void usePad(){
+            if(touch.visible){touch.clear();touch.visible=false;invalidate();}
         }
         void stick(MotionEvent e){
             if(display==null)return;
@@ -305,15 +378,17 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             }
             int slot=crew.seat(e.getDeviceId());
             if(screen==GAME&&slot>=0){
-                crew.input[slot].triggers(f.team[slot],
-                    Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER),e.getAxisValue(MotionEvent.AXIS_BRAKE)),
-                    Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER),e.getAxisValue(MotionEvent.AXIS_GAS)));
+                float l=Math.max(e.getAxisValue(MotionEvent.AXIS_LTRIGGER),e.getAxisValue(MotionEvent.AXIS_BRAKE));
+                float r=Math.max(e.getAxisValue(MotionEvent.AXIS_RTRIGGER),e.getAxisValue(MotionEvent.AXIS_GAS));
+                if(slot==0&&(l>.65f||r>.65f))usePad();
+                crew.input[slot].triggers(f.team[slot],l,r);
             }
             axis(e,Pad.axis(e.getAxisValue(MotionEvent.AXIS_X),e.getAxisValue(MotionEvent.AXIS_HAT_X)),
                 Pad.axis(e.getAxisValue(MotionEvent.AXIS_Y),e.getAxisValue(MotionEvent.AXIS_HAT_Y)));
         }
         private void axis(MotionEvent e,float x,float y){
             int seat=crew.seat(e.getDeviceId());
+            if((seat==0||screen==HOME)&&(Math.abs(x)>.4f||Math.abs(y)>.4f))usePad();
             if(screen==GAME||screen==INTRO){
                 if(seat>=0){crew.input[seat].x=x;crew.input[seat].y=y;}
                 return;
@@ -340,6 +415,15 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             int id=e.getDeviceId(),seat=crew.seat(id);
             boolean accept=k==KEYCODE_BUTTON_A||k==KEYCODE_ENTER||k==KEYCODE_DPAD_CENTER||k==KEYCODE_BUTTON_START;
             if(pressed&&screen==HOME)menuDevice=id;
+            if(pressed&&(accept||Pad.action(k)!=0||k==KEYCODE_ESCAPE||k==KEYCODE_MENU||
+                    k==KEYCODE_W||k==KEYCODE_A||k==KEYCODE_S||k==KEYCODE_D||
+                    (k>=KEYCODE_DPAD_UP&&k<=KEYCODE_DPAD_RIGHT)||k==KEYCODE_P||k==KEYCODE_BUTTON_B)){
+                // An unassigned pad can take over P1 in play. In the roster it still joins as P2.
+                if(seat<0&&crew.ids[0]==TouchPad.DEVICE&&(screen==GAME||screen==INTRO||screen==PAUSE)){
+                    crew.ids[0]=id;seat=0;
+                }
+                if(seat==0||screen==HOME)usePad();
+            }
             if((screen==GAME||screen==INTRO)&&seat<0&&k!=KEYCODE_ESCAPE&&k!=KEYCODE_BACK)return true;
             if(disconnected&&screen!=HOME&&screen!=RESULT){
                 if(pressed&&accept&&seat<0&&crew.vacancy()>=0){
@@ -390,7 +474,10 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             animation++;screenAge++;
             if(screen==INTRO&&screenAge>=96){change(GAME);return;}
             if(screen!=GAME)return;
-            for(int i=0;i<f.players;i++)crew.input[i].apply(f.team[i]);
+            for(int i=0;i<f.players;i++){
+                if(i==0&&touch.visible)touch.apply(f);
+                else crew.input[i].apply(f.team[i]);
+            }
             int links=f.linkSound,boxes=f.crateSound;
             int prize=f.prize;
             int hits=f.hitSound,hurt=f.damageSound,power=f.specialSound,wave=f.wave;
@@ -467,10 +554,10 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
                 if(!cinema)canvas.drawText("LOADING…",getWidth()/2f,getHeight()/2f,loading);
                 return;
             }
-            float scale=Math.min(getWidth()/1280f,getHeight()/720f);
             if(getWidth()*9!=getHeight()*16)canvas.drawColor(Color.BLACK);
-            canvas.save();canvas.translate((getWidth()-1280*scale)/2,(getHeight()-720*scale)/2);
-            canvas.scale(scale,scale);canvas.clipRect(0,0,1280,720);display.draw(canvas);canvas.restore();
+            canvas.save();canvas.translate(touch.left,touch.offsetY(screen));
+            canvas.scale(touch.scale,touch.scale);canvas.clipRect(0,0,1280,720);display.draw(canvas);canvas.restore();
+            if(screen==GAME&&touch.visible)touch.draw(canvas,f);
         }
     }
 }

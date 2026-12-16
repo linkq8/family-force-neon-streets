@@ -20,6 +20,7 @@ final class DisplayArt {
     private final Art art;
     private final char[] digits=new char[9];
     private final String[] pad={"LEFT STICK / D-PAD","SQUARE","TRIANGLE","CROSS","CIRCLE","L1  •  HOLD","R1","OPTIONS"};
+    private final String[] touchKeys={"LEFT STICK","PUNCH","KICK","JUMP","DASH","GUARD  •  HOLD","SPECIAL","PAUSE  Ⅱ"};
     private final String[] moves={"Move across lanes","Double punch","Kick / combo finish","Jump kick","Evade","Guard / timed parry","Neon Break","Pause / resume"};
     private Canvas c;
     void load(District district){
@@ -154,9 +155,14 @@ final class DisplayArt {
         stat("HP",lead.hp,145,458);
         stat("SPEED",Math.round(lead.speed*100),120,626);
         stat("POWER",lead.burstDamage,65,794);
-        plate(1080,655,166,48,GOLD);
-        center("✕   READY",1163,687,23,INK);
-        if(a.crew.size<4)center("✕ JOIN",1001,687,17,GREY);
+        if(a.touch.visible){
+            plate(928,646,133,64,0xff292f46);center("BACK",994,687,23,IVORY);
+            plate(1067,646,188,64,GOLD);center("READY  »",1161,687,25,INK);
+        }else{
+            plate(1080,655,166,48,GOLD);
+            center("✕   READY",1163,687,23,INK);
+            if(a.crew.size<4)center("✕ JOIN",1001,687,17,GREY);
+        }
     }
     private void stat(String label,int value,int max,float x){
         text(label,x,679,17,GREY);number(value,value>=100?3:2,x+133,679,18,IVORY,Paint.Align.RIGHT);
@@ -176,7 +182,10 @@ final class DisplayArt {
         text(district.mini,642,417,24,MINT);
         text("BOSS",642,462,20,GREY);
         text(district.names[2],642,511,35,IVORY);
-        hint(2,111,"START");hint(3,262,"BACK");
+        if(a.touch.visible){
+            plate(75,642,178,65,GOLD);center("START  »",164,684,25,INK);
+            plate(262,642,185,65,0xff292f46);center("BACK",353,684,24,IVORY);
+        }else{hint(2,111,"START");hint(3,262,"BACK");}
         if(district==District.MARKET){
             dest.set(1056,384,1164,492);
             art.marketBadge(c,2,dest);
@@ -197,24 +206,32 @@ final class DisplayArt {
     private void guide(){
         c.drawColor(0xeb080a19);
         badge(565,72,69,f.hero.color,-1,f.hero);
-        text("SETTINGS",83,103,54,IVORY);text("DUALSENSE   /   ANDROID TV",85,144,23,MINT);
+        boolean touch=a.touch.visible;
+        text("SETTINGS",83,103,54,IVORY);text(touch?"TOUCH CONTROLS":"DUALSENSE   /   ANDROID TV",85,144,23,MINT);
         for(int i=0;i<pad.length;i++){
             float y=185+i*44;rect(85,y+13,555,1,0xff474456);
-            if(i>=1&&i<=4)button(i-1,103,y-8);
-            text(pad[i],i>=1&&i<=4?134:86,y,22,GOLD);text(i==6?f.hero.special:moves[i],328,y,23,IVORY);
+            if(!touch&&i>=1&&i<=4)button(i-1,103,y-8);
+            text(touch?touchKeys[i]:pad[i],!touch&&i>=1&&i<=4?134:86,y,22,GOLD);text(i==6?f.hero.special:moves[i],328,y,23,IVORY);
         }
         String[] rows=a.rows();
         text("OPTIONS",724,138,26,IVORY);
         for(int i=0;i<rows.length;i++){
             int color=a.choice==i?INK:IVORY;
             plate(713,166+i*64,488,56,a.choice==i?GOLD:0xff272b41);
-            text(rows[i],746,202+i*64,22,color);
+            text(touch&&i==0?"GAMEPAD LAYOUT":rows[i],746,202+i*64,22,color);
             String setting=i==0?(a.legacy?"LEGACY":"STANDARD"):i==1?(a.audio.enabled?"ON":"OFF"):i==2?(a.shake?"ON":"OFF"):"";
             style(22,color,Paint.Align.RIGHT);c.drawText(setting,1169,202+i*64,pen);
         }
-        text("L2   /   O",86,541,22,GOLD);text("Short combo",328,541,23,IVORY);
-        text("R2   /   H",86,585,22,GOLD);text("Family attack",328,585,23,IVORY);
-        text("R2 on full blue or shared power   /   R1 at 50 on stages 1 & 2",86,620,20,GREY);
+        text(touch?"COMBO":"L2   /   O",86,541,22,GOLD);text("Short combo",328,541,23,IVORY);
+        text(touch?"LINK":"R2   /   H",86,585,22,GOLD);text("Family attack",328,585,23,IVORY);
+        text(touch?"LINK uses full blue or shared power.":"R2 on full blue or shared power   /   R1 at 50 on stages 1 & 2",86,620,20,GREY);
+        if(touch){
+            text("TWO THUMBS",727,526,20,MINT);
+            text("Drag the stick and tap an attack.",727,563,24,IVORY);
+            text("Double tap left or right to dash.",727,603,22,GREY);
+            text("SPECIAL costs 50 power in stages 1 and 2.",86,663,21,IVORY);
+            return;
+        }
         text("LAST INPUT",727,526,20,MINT);
         text(a.lastInput,727,563,28,IVORY);
         text("Use Legacy if the face buttons are swapped.",726,610,21,GREY);
@@ -454,7 +471,8 @@ final class DisplayArt {
             if(e.pattern==Fight.SHOCK)cue=e.wind-e.age>Fight.JUMP_CUE?"READY":"JUMP";
             float w=152;
             plate(x-w/2,y,w,42,0xc52a3245);
-            if(cue.equals("READY"))center(cue,x,y+30,24,IVORY);
+            if(a.touch.visible)center(cue.equals("DODGE")||cue.equals("EVADE")?"DASH":cue,x,y+30,24,IVORY);
+            else if(cue.equals("READY"))center(cue,x,y+30,24,IVORY);
             else{
                 button(cue.equals("JUMP")?2:cue.equals("GUARD")?4:3,x-43,y+21);
                 center(cue,x+18,y+29,22,IVORY);
@@ -576,6 +594,7 @@ final class DisplayArt {
         center("Move right in the lane you want",640,234,22,IVORY);
 
         float x=f.x>830?78:900;
+        if(a.touch.visible)x=f.x>830?320:665;
         for(int i=0;i<2;i++){
             boolean on=f.upperLane()==(i==0);
             float y=f.sundae()?504+106*i:429+126*i;
@@ -611,17 +630,20 @@ final class DisplayArt {
                 rect(bx,y+(multi?53:68),meter,4,0xff354057);
                 rect(bx,y+(multi?53:68),meter*h.sync/100,4,0xff87cff3);
             }
-            if(!multi)text(h.sync==100?"R2 LINK":h.power>=h.specialCost()?"R1 GO":"POWER",bx+w-72,y+70,18,h.sync==100?MINT:h.power>=h.specialCost()?GOLD:GREY);
+            if(!multi)text(h.sync==100?(a.touch.visible?"LINK":"R2 LINK"):h.power>=h.specialCost()?(a.touch.visible?"SPECIAL":"R1 GO"):"POWER",bx+w-72,y+70,18,h.sync==100?MINT:h.power>=h.specialCost()?GOLD:GREY);
         }
         if(f.bonusTicks>0&&f.solo()){
             plate(69,141,211,41,MINT);center(f.bonus,174,169,22,INK);
         }
+        c.save();
+        if(a.touch.visible&&a.touch.inlinePause)c.scale(.69f,1,767,38);
         plate(513,38,254,79,GLASS);
         if(f.practice)center("TRAINING",640,79,24,GOLD);
         else{
             number(f.score,7,640,79,32,IVORY,Paint.Align.CENTER);
             route(550,100,60);
         }
+        c.restore();
         int row=0;
         for(Fight.Enemy e:f.foes)if(e.hp>0){
             if(row<3||e.boss)rival(e,39+row*72);
@@ -642,13 +664,22 @@ final class DisplayArt {
         boolean warning=false;
         for(Fight.Enemy e:f.foes)if(e.state==Fight.WINDUP)warning=true;
         if(f.noticeTicks>0&&!warning&&(!f.practice||f.linkTime>0||f.chain>0)&&f.linkTime==0){
-            plate(418,151,409,46,GLASS);center(f.notice,622,182,21,GOLD);
+            String msg=f.notice;
+            if(a.touch.visible){
+                if(msg.startsWith("L2"))msg="TAP COMBO";
+                if(msg.startsWith("R2"))msg=f.solo()?"LINK  /  FULL POWER NEEDED":"LINK  /  TWO HEROES WITH 50 POWER";
+            }
+            plate(418,151,409,46,GLASS);center(msg,622,182,21,GOLD);
         }
         if(f.chain>1&&f.bonusTicks==0&&f.solo()){
             plate(66,154,177,54,GLASS);number(f.chain,f.chain>99?3:2,158,193,38+Math.max(0,f.comboTime-68),GOLD,Paint.Align.RIGHT);
             text("HITS",170,190,21,IVORY);rect(72,204,155*f.comboTime/75,4,MINT);
         }
         if(f.transition>0)return;
+        if(a.touch.visible){
+            if(f.linkTime>0)center("FAMILY FORCE",570,664,23,GOLD);
+            return;
+        }
         if(f.practice&&f.linkTime==0){
             plate(192,641,896,46,GLASS);
             center("L2   SHORT COMBO           R1   SPECIAL           R2   FAMILY ATTACK",640,672,22,IVORY);
@@ -669,11 +700,11 @@ final class DisplayArt {
             plate(271,275,738,49,GLASS);
             text("4 ENCOUNTERS    /    8 FOES",315,307,21,IVORY);
             route(668,299,93);
-            hint(2,598,"SKIP");
+            if(a.touch.visible)center("TAP TO SKIP",640,666,22,IVORY);else hint(2,598,"SKIP");
             return;
         }
         plate(292,129,696,150,GLASS);center("STAGE   0"+(a.stage+1),640,178,25,MINT);
-        center(f.district.title,640,247,55,GOLD);center("CROSS   /   SKIP",640,666,20,IVORY);
+        center(f.district.title,640,247,55,GOLD);center(a.touch.visible?"TAP TO SKIP":"CROSS   /   SKIP",640,666,20,IVORY);
     }
     private void pause(){
         c.drawColor(0xa3090c1d);plate(311,97,658,512,GLASS);

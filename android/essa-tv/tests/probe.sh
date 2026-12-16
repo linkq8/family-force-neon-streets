@@ -20,7 +20,7 @@ fi
 if [[ "${RESTAGE:-0}" == 1 ]] || ! tv shell test -f /data/local/tmp/ff-data.zip;then
     tv push "$out/test-data.zip" /data/local/tmp/ff-data.zip
 fi
-javac -encoding UTF-8 --release 11 -cp "$jar" -d "$out/classes" src/*.java tests/{RenderProbe,MarketProbe,PanelProbe,IntroProbe}.java
+javac -encoding UTF-8 --release 11 -cp "$jar" -d "$out/classes" src/*.java tests/{RenderProbe,MarketProbe,PanelProbe,IntroProbe,TouchProbe}.java
 "$bt/d8" --min-api 29 --lib "$jar" --output "$out/probe" "$out"/classes/com/familyforce/essa/tv/*.class
 tv shell rm -f /data/local/tmp/ff-probe.dex
 tv push "$out/probe/classes.dex" /data/local/tmp/ff-probe.dex
@@ -49,6 +49,8 @@ if [[ "${1:-}" == market ]]; then
     exit "$rc"
 fi
 tv shell CLASSPATH=/data/local/tmp/ff-probe.dex app_process / com.familyforce.essa.tv.RenderProbe "$@"
-if [[ $# == 1 && "$1" != gallery ]];then
+if [[ "${1:-}" == touch ]];then
+    for im in cover inner compact;do tv pull "/data/local/tmp/ff-touch-$im.png" "$out"/;done
+elif [[ $# == 1 && "$1" != gallery ]];then
 for im in home roster team play;do tv pull "/data/local/tmp/ff-$im.png" "$out"/; done
 fi

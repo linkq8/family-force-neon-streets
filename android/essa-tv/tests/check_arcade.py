@@ -5,7 +5,7 @@ root=Path(__file__).resolve().parents[1]
 activity=(root/'src/EssaActivity.java').read_text()
 clips=re.findall('"([a-z]+)"',activity.split('CLIPS={')[1].split('};')[0])
 assert len(clips)==len(set(clips))==18
-with zipfile.ZipFile(root/'build/FamilyForce-Neon-2.3.0.apk') as apk:
+with zipfile.ZipFile(root/'build/FamilyForce-Neon-2.3.1.apk') as apk:
     files=set(apk.namelist())
     assert not any(name.lower().endswith(('.jpg','.jpeg','.heic')) or 'photos/' in name for name in files)
     tracks={name:root/"Soundtrack"/(name+".ogg") for name in
