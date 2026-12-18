@@ -56,8 +56,8 @@ for name in fx:
 for name,size in [('opening',4032000)]:
     assert (assets/'Sundae'/(name+'.pcm')).stat().st_size==size
 songs=list(assets.glob('*.pcm'))
-assert len(songs)==len({sha(f) for f in songs})==12
-assert {p.stem for p in songs}=={p.stem for p in (root/'Soundtrack').glob('*.ogg')}|{'boss_sundae','stage_sundae','stage_gulf','boss_gulf','win','loss'}
+assert len(songs)==len({sha(f) for f in songs})==14
+assert {p.stem for p in songs}=={p.stem for p in (root/'Soundtrack').glob('*.ogg')}|{'boss_sundae','stage_sundae','stage_gulf','boss_gulf','win','loss','stage_ocean','stage_sky'}
 stems=list((assets/'Score').glob('*.pcm'))
 assert {s.stem for s in stems}=={'stage_market','boss','stage_sundae','boss_sundae','stage_gulf','boss_gulf'}
 for stem in stems:
@@ -95,7 +95,7 @@ for line in (root/'Sundae/SHA256SUMS.txt').read_text().splitlines():
             assert im.size==(2172,724)
             if name.split('.')[0] in ('cherry','scoop','palm','twin'):
                 assert im.mode=='RGBA' and im.getchannel('A').getextrema()==(0,255)
-print('PASS menu and opening hashes, 64 character pages, Gulf assets, 12 stereo loops / six locked layers, 51 cues, five phone and TV densities')
+print('PASS menu and opening hashes, 64 character pages, Gulf assets, 14 stereo loops / six locked layers, 51 cues, five phone and TV densities')
 approved=assets/'Districts'
 assert {x.name for x in approved.iterdir()}=={'night.png','pad.png',*(f'call{i}.wav' for i in range(4))}
 assert sha(approved/'pad.png')=='26c0357ba77f4ac1dcd9727974e559e5b003c217254c48d3ccfd201c749afa60'
@@ -105,5 +105,21 @@ for i in range(4):
     with wave.open(str(path)) as cue:
         assert cue.getnchannels()==1 and cue.getframerate()==32000 and cue.getsampwidth()==2
         assert 44+2*cue.getnframes()==path.stat().st_size and 4000<cue.getnframes()<96000
-assert not any(p.name.lower().startswith(('fleet-', 'ocean-rush','breakwater','lagoon','raiders')) for p in assets.rglob('*'))
-print('PASS night panorama, four voice calls and campaign-only packaging')
+for line in (root/'Fleet/SHA256SUMS.txt').read_text().splitlines():
+    digest,name=line.split()
+    assert sha(root/'Fleet'/name)==digest
+    if name.endswith('.png'):
+        p=assets/'stage_relay.png' if name=='storm20.png' else assets/'stage_ocean.png' if name=='horizon-v1.png' else assets/'Fleet'/name
+        assert sha(p)==digest
+        if name not in ("horizon-v1.png","storm20.png"):
+            with Image.open(p) as im:
+                assert im.mode=='RGBA' and im.getchannel('A').getextrema()==(0,255)
+                if name=='gem21.png':
+                    w,h=im.size
+                    assert (w,h)==(2172,724)
+                    a=im.getchannel('A')
+                    l,t,r,b=a.getbbox()
+                    assert min(l,t,w-r,h-b)>=(min(w,h)+19)//20
+                    assert digest=="1e107214501dc4ddbfc5ccedd83361a08d2697e9c4a35e0e00b8e8493acf3254"
+                    print("PASS native sheet matches reviewed SHA, full alpha bounds",a.getbbox())
+print('PASS nine-stage campaign, fleet and soundtrack hashes.')

@@ -106,7 +106,8 @@ final class Redraw {
         float time=f.walk-index*.25f;
         if(time>.5f)time-=1;
         boolean passing=(index&1)!=0;
-        float rise=.46f*MarketMotion.lift(f.walk);
+        float rise=.4f*MarketMotion.lift(f.walk);
+        float torso=1.9f*MarketMotion.sway(f.walk);
         int at=0;
         for(int j=0;j<=ROWS;j++){
             float y=(724f*j/ROWS-pose.feet)*scale;
@@ -122,7 +123,7 @@ final class Redraw {
                 float advance=passing?weight*(travel*(swing*1.15f-1)-swing*3):
                     -weight*(travel*.62f+side*((index==2?13:1)+Math.abs(travel)*.36f));
                 float drop=swing*Fight.clamp((y+107)/54,0,1)*(index==1?13:16);
-                joints[at++]=x+advance;
+                joints[at++]=x+advance+torso*(1-weight);
                 joints[at++]=y+drop-rise*(1-weight);
             }
         }

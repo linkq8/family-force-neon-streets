@@ -99,7 +99,9 @@ final class HeroArt {
             loaded[h.ordinal()]=true;
         }catch(IOException e){throw new IllegalStateException("Missing key poses for "+h,e);}
     }
-    private void draw(Canvas c,Hero hero,int key,float x,float y,float height,int face,int alpha){
+    private final Drape drape=new Drape();
+    boolean fabric;
+    private void draw(Canvas c,Hero hero,int key,float x,float y,float height,int face,int alpha,Fight f){
         boolean separateLeft=hero==Hero.SULAIMAN&&face<0;
         Key k=poses[separateLeft?4:hero.ordinal()][key];
         float scale=height/k.reference;
@@ -107,7 +109,13 @@ final class HeroArt {
         if(face<0&&!separateLeft)c.scale(-1,1);
         int sample=2172/k.page.getWidth();
         target.set((k.source.left*sample-k.x)*scale,-k.y*scale,(k.source.right*sample-k.x)*scale,(724-k.y)*scale);
-        ink.setAlpha(alpha);c.drawBitmap(k.page,k.source,target,ink);c.restoreToCount(state);
+        ink.setAlpha(alpha);
+        if(fabric&&alpha==255&&(hero==Hero.SULAIMAN||hero==Hero.SHAIKHA)
+                &&(f.action==Fight.FREE||f.action==Fight.LEAP||f.action==Fight.DASH))
+            drape.pose(c,k.page,k.source,target,ink,hero,height,f.clock,separateLeft?1:-1,
+                f.action==Fight.FREE?(f.moving?.72f:0):1);
+        else c.drawBitmap(k.page,k.source,target,ink);
+        c.restoreToCount(state);
     }
     void fighter(Canvas c,Fight f,int alpha){
         int key=0,t=f.age;
@@ -137,6 +145,6 @@ final class HeroArt {
             case Fight.HURT:key=t<11?6:t<15?4:0;break;
             case Fight.DOWN:key=t<10?6:7;break;
         }
-        draw(c,f.hero,key,x,y,height,f.face,alpha);
+        draw(c,f.hero,key,x,y,height,f.face,alpha,f);
     }
 }

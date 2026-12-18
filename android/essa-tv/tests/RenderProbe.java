@@ -122,6 +122,81 @@ public class RenderProbe {
         if(end<=start)throw new AssertionError("stalled output");
         System.out.println("PASS playback recovery "+start+" -> "+end);
     }
+    private static void play(Context context,EssaActivity.Arena view)throws Exception{
+        int type=android.view.WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+        Context shell=context.createPackageContext("com.android.shell",0);
+        android.view.Display display=shell.getSystemService(android.hardware.display.DisplayManager.class).getDisplay(0);
+        Context window=shell.createWindowContext(display,type,null);
+        android.view.WindowManager wm=window.getSystemService(android.view.WindowManager.class);
+        android.widget.FrameLayout panel=new android.widget.FrameLayout(window){
+            @Override public boolean dispatchKeyEvent(android.view.KeyEvent e){
+                return view.key(e)||super.dispatchKeyEvent(e);
+            }
+            @Override public boolean dispatchGenericMotionEvent(android.view.MotionEvent e){
+                if(e.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)){view.stick(e);return true;}
+                return super.dispatchGenericMotionEvent(e);
+            }
+        };
+        panel.addView(view,new android.widget.FrameLayout.LayoutParams(-1,-1));
+        android.view.WindowManager.LayoutParams lp=new android.view.WindowManager.LayoutParams(-1,-1,type,
+            android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN|
+            android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED|
+            android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,PixelFormat.OPAQUE);
+        lp.packageName=shell.getPackageName();lp.setTitle("Family Force • Campaign 21");
+        lp.preferredRefreshRate=60;lp.setFitInsetsTypes(0);
+        wm.addView(panel,lp);view.requestFocus();view.resume();
+        System.out.println("READY campaign21");
+        Looper.loop();
+    }
+    static void campaign(EssaActivity.Arena v,int players)throws Exception{
+        v.resume();v.touch.visible=false;
+        v.crew.reset(-1,players==1?Hero.SHAIKHA:Hero.ESSA);
+        for(int i=1;i<players;i++)if(!v.crew.join(24+i))throw new AssertionError("join");
+        v.screen=EssaActivity.Arena.SELECT;v.stage=v.choice=0;
+        int cleared=0;
+        for(int i=0;i<9;i++){
+            if(i>0)for(int n=0;n<27;n++)v.tick();
+            MarketProbe.tap(v,66);
+            if(v.screen!=EssaActivity.Arena.INTRO||v.stage!=i||v.f.players!=players)throw new AssertionError("stage "+i+" "+v.stage+" "+v.screen);
+            if(i>0&&!v.bridge)throw new AssertionError("missing transfer");
+            for(int n=0;n<30;n++)v.tick();
+            if(players==1&&i>0)capture(v,"bridge-"+i);
+            MarketProbe.tap(v,66);
+            boolean core=false,entered=false;
+            for(int n=0;v.screen==EssaActivity.Arena.GAME&&n<16000;n++){
+                if(v.f.gulf!=null){if(n%6==0)GulfTest.drive(v.f.gulf,v.crew);}
+                else MarketProbe.drive(v);
+                v.tick();
+                if(n==142&&players==4)capture(v,"team-"+i);
+                if(!entered&&v.f.checkpoint>0&&!v.f.won){
+                    if(v.prefs.getString(v.saveSlot,"").isEmpty())throw new AssertionError("missing save");
+                    entered=true;
+                }
+                if(v.f.breakup.age==47&&!core){
+                    if(players==1)capture(v,"chain-"+i);
+                    core=true;
+                }
+            }
+            System.out.println("TOUR "+players+"P "+v.f.district+" won="+v.f.won+" kills="+v.f.defeated+" grade="+v.f.grade()+" score="+v.f.score);
+            if(!v.f.won||!core||!entered||v.screen!=EssaActivity.Arena.RESULT||!v.prefs.getString(v.saveSlot,"").isEmpty())
+                throw new AssertionError("completion "+i+" "+v.f.won+" "+core+" "+entered);
+            if(i==7||i==8)capture(v,"rank-"+players+"-"+i);
+            cleared++;
+        }
+        System.out.println("PASS "+cleared+" stages, eight bridges and saved routes "+players+"P");
+    }
+    static void update()throws Exception{
+        org.json.JSONArray releases=new org.json.JSONArray(new String(java.nio.file.Files.readAllBytes(
+            java.nio.file.Paths.get(ROOT+"releases.json")),java.nio.charset.StandardCharsets.UTF_8));
+        String latest="2.5.0";
+        for(String v:new String[]{"1.0.0","2.2.0","2.3.0","2.3.1","2.4.0","2.5.0","2.5.1"}){
+            com.familyforce.updates.ReleasePolicy.Candidate c=com.familyforce.updates.ReleasePolicy.choose(releases,v,null);
+            boolean old=com.familyforce.updates.ReleasePolicy.compare(latest,v)>0;
+            if(old!=(c!=null)||old&&(!c.version.equals(latest)||c.sha.length()!=64||
+                !com.familyforce.updates.ReleasePolicy.allowedDownload(c.url)))throw new AssertionError(v);
+            System.out.println("PASS installed "+v+" => "+(old?c.version:"no downgrade"));
+        }
+    }
     static void run(String[] args)throws Exception{
         Looper.prepareMainLooper();
         if(Typeface.DEFAULT==null)Typeface.class.getMethod("loadPreinstalledSystemFontMap").invoke(null);
@@ -155,9 +230,23 @@ public class RenderProbe {
             return;
         }
         java.util.Map<String,Object> saved=new java.util.HashMap<>();
+        final boolean interactive=args[0].equals("play");
+        if(interactive){
+            File previous=new File(ROOT+"session.json");
+            if(previous.isFile()&&previous.length()<65536){
+                org.json.JSONObject json=new org.json.JSONObject(new String(java.nio.file.Files.readAllBytes(previous.toPath()),
+                    java.nio.charset.StandardCharsets.UTF_8));
+                for(java.util.Iterator<String> it=json.keys();it.hasNext();){
+                    String key=it.next();saved.put(key,json.get(key));
+                }
+            }
+        }
         Object editor=Proxy.newProxyInstance(RenderProbe.class.getClassLoader(),
             new Class[]{SharedPreferences.Editor.class},(o,m,a)->{
-                if(m.getName().equals("apply"))return null;
+                if(m.getName().equals("apply")){
+                    if(interactive)System.out.println("FF21-SAVE "+new org.json.JSONObject(saved));
+                    return null;
+                }
                 if(m.getName().equals("remove"))saved.remove(a[0]);
                 if(m.getName().startsWith("put"))saved.put((String)a[0],a[1]);
                 return o;
@@ -172,6 +261,9 @@ public class RenderProbe {
         },settings);
         try{
             view.attach(new Art(assets));view.layout(0,0,1280,720);
+            if(args[0].equals("tour")){campaign(view,Integer.parseInt(args[1]));return;}
+            if(args[0].equals("updater")){update();return;}
+            if(args[0].equals("play")){play(context,view);return;}
             if(args[0].equals("touch")){TouchProbe.run(view);return;}
             if(args[0].equals("gallery")){
                 view.screen=EssaActivity.Arena.GAME;

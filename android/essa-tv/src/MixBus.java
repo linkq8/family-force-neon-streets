@@ -6,7 +6,7 @@ import java.nio.ShortBuffer;
  * Commands are bounded, and never take a lock across file or device I/O. */
 final class MixBus {
     static final int HZ=48000, FRAMES=480;
-    // One sample every 25 mixed blocks (250 ms). Back off immediately on
+    // One sample every 10 mixed blocks (100 ms). Back off immediately on
     // starvation, then shed 5 ms per second of uninterrupted playback.
     static final class OutputWindow {
         static final int TARGET=3*FRAMES;
@@ -16,12 +16,12 @@ final class MixBus {
                 stable=0;
                 return Math.min(capacity,size+FRAMES);
             }
-            if(size<=TARGET||++stable<4)return size;
+            if(size<=TARGET||++stable<10)return size;
             stable=0;
             return Math.max(TARGET,size-FRAMES/2);
         }
     }
-    static final String[] SONGS={"menu","stage_market","stage_transit","stage_harbor","stage_palace","boss","stage_sundae","boss_sundae","stage_gulf","boss_gulf","win","loss"};
+    static final String[] SONGS={"menu","stage_market","stage_transit","stage_harbor","stage_palace","boss","stage_sundae","boss_sundae","stage_gulf","boss_gulf","win","loss","stage_ocean","stage_sky"};
     final ShortBuffer[] songs=new ShortBuffer[SONGS.length];
     final short[][] clips;
     private static final class Voice {
@@ -102,7 +102,7 @@ final class MixBus {
         final float targetLayer=intensity;
         for(int i=0;i<output.length;i+=2){
             if(callGap>0)callGap--;if(quiet>0)quiet--;
-            layer+=(targetLayer-layer)/18240;
+            layer+=(targetLayer-layer)*.00005482456f;
             float left=0,right=0;
             if(current!=target&&gain<=0){
                 current=target;
@@ -117,6 +117,8 @@ final class MixBus {
                 int k=head[current];
                 // One clock and one loop boundary for both the stereo track and its intensity layer.
                 float pulse=battle?stems[current].get(k/2)*gain*layer:0;
+                // Boss stems share the source clock. Let the last quarter push through the drums.
+                if(current==5||current==7||current==9)pulse*=1+.26f*layer;
                 left=pulse+gain*song.get(k++);right=pulse+gain*song.get(k++);
                 head[current]=k==song.limit()?0:k;
             }

@@ -25,6 +25,7 @@ final class PanelProbe extends FrameLayout implements Choreographer.FrameCallbac
     static final int LIMIT=21000;
     final int count,flatFrames;
     final boolean sundae,gulf;
+    final int destination;
     final EssaActivity.Arena v;
     final long[] sync=new long[LIMIT],start=new long[LIMIT],end=new long[LIMIT],
             draw=new long[LIMIT];
@@ -66,8 +67,10 @@ final class PanelProbe extends FrameLayout implements Choreographer.FrameCallbac
     PanelProbe(Context ctx,AssetManager assets,SharedPreferences prefs,String[] args)throws Exception{
         super(ctx);
         count=Integer.parseInt(args[1]);
-        gulf=args.length>=3&&"gulf".equals(args[2]);
-        sundae=args.length>=3&&"sundae".equals(args[2]);
+        District route=count==0||args.length<3?District.MARKET:District.valueOf(args[2].toUpperCase(Locale.ROOT));
+        destination=route.ordinal();
+        sundae=route==District.SUNDAE;
+        gulf=route.vehicle();
         flatFrames=count==0&&args.length>=3?Integer.parseInt(args[2]):2160;
         if(count>0){
             v=new EssaActivity.Arena(new ContextWrapper(ctx){
@@ -137,16 +140,18 @@ final class PanelProbe extends FrameLayout implements Choreographer.FrameCallbac
                         for(int k=1;k<count;k++)if(!v.crew.join(30+k))throw new AssertionError("join");
                     }
                     if(pre==-45)MarketProbe.tap(v,KEYCODE_BUTTON_A);
-                    if(gulf&&(pre==-25||pre==-19)||pre==-19&&sundae)MarketProbe.tap(v,KEYCODE_DPAD_DOWN);
+                    if(pre>=-32&&pre< -32+destination*3&&(pre+32)%3==0)MarketProbe.tap(v,KEYCODE_DPAD_DOWN);
                 }else invalidate();
                 pre++;choreographer.postFrameCallback(this);return;
             }
             if(n<0){
                 if(v!=null){
                     MarketProbe.tap(v,KEYCODE_BUTTON_A);
-                    if(v.screen!=INTRO||!(gulf?v.f.gulf!=null:sundae?v.f.sundae():v.f.market())||v.f.hero!=Hero.ADAM||v.f.players!=count)throw new AssertionError("stage");
+                    if(v.stage!=destination||v.screen!=INTRO||v.f.district!=District.ALL[destination]||v.f.hero!=Hero.ADAM||v.f.players!=count)throw new AssertionError("stage");
                     output=new MarketProbe.Output(v.audio.tracks);output.sundae=sundae;output.gulf=gulf;
-                    if(gulf)System.out.println("GULF RUN");
+                    output.stageSong=java.util.Arrays.asList(MixBus.SONGS).indexOf(v.f.district.track);
+                    System.out.println("ROUTE "+v.f.district.name()+" song="+output.stageSong+" foes="+v.f.totalFoes());
+                    if(gulf)System.out.println("VEHICLE "+v.f.district.title);
                     observed=output.voice.getInt(output.bus);
                     System.out.println("AUDIO bufferFrames="+output.track.getBufferSizeInFrames()+
                             " capacity="+output.track.getBufferCapacityInFrames());

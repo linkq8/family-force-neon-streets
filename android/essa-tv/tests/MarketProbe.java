@@ -78,6 +78,7 @@ final class MarketProbe {
         final long zero;
         final StringBuilder rows=new StringBuilder("elapsed_ns,wave,audio_frames,underruns,fx_count,current_track,source_frame\n");
         boolean sundae,gulf;
+        int stageSong=-1;
         int last,stops,changes,fx,market,boss;
         double worst,rate;
         long when;
@@ -107,9 +108,9 @@ final class MarketProbe {
                 fx=voice.getInt(bus)-firstVoice;
             }
             if(gulf){
-                if(active==8)market++;if(active==9)boss++;
+                if(active==8||active==12||active==13)market++;if(active==9)boss++;
             }else{
-                if(active==(sundae?6:1))market++;
+                if(active==(stageSong>=0?stageSong:sundae?6:1))market++;
                 if(active==(sundae?7:5))boss++;
             }
             if(elapsed>500_000_000L)worst=Math.max(worst,Math.abs(cursor/48.0-elapsed/1e6));

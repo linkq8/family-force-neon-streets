@@ -25,7 +25,7 @@ final class StageMusic implements Runnable {
     private final MixBus bus;
     void accent(int ms){bus.accent(ms);}
     void call(int id){bus.call(clips.length-4+id);}
-    void intensity(float intensity){bus.intensity=intensity;}
+    void intensity(float intensity){bus.intensity=Math.max(0,Math.min(1,intensity));}
     private final Thread worker;
     private volatile boolean closing;
     private volatile AudioTrack sink;
@@ -98,7 +98,7 @@ final class StageMusic implements Runnable {
         // Reserve capacity for slow devices but don't queue that entire capacity
         // ahead of new hits. The audio service enforces the route's minimum.
         if(output.getState()==AudioTrack.STATE_INITIALIZED)
-            output.setBufferSizeInFrames(MixBus.OutputWindow.TARGET+MixBus.FRAMES/2);
+            output.setBufferSizeInFrames(MixBus.OutputWindow.TARGET+MixBus.FRAMES);
         return output;
     }
     @Override public void run(){
@@ -152,7 +152,7 @@ final class StageMusic implements Runnable {
                             long now=android.os.SystemClock.elapsedRealtime();
                             if(stalled==0)stalled=now;
                             else if(now-stalled>1000)throw new IllegalStateException("output stalled");
-                            LockSupport.parkNanos(1_500_000L);
+                            LockSupport.parkNanos(1_000_000L);
                         }else{
                             stalled=0;pos+=n;
                         }
@@ -160,7 +160,7 @@ final class StageMusic implements Runnable {
                     retry=100;
                     // Grow in one-block increments only when the current route
                     // actually starves. Never reopen or flush to change latency.
-                    if(++checks>=25){
+                    if(++checks>=10){
                         int current=sink.getUnderrunCount();
                         int size=sink.getBufferSizeInFrames();
                         int desired=window.adjust(size,sink.getBufferCapacityInFrames(),current>previousUnderruns);

@@ -20,7 +20,7 @@ final class Art {
     final Bitmap market,shadow;
     private final HeroArt family;
     Bitmap street;
-    private final Bitmap bazaar,promenade;
+    private final Bitmap[] streets=new Bitmap[District.ALL.length];
     final SundaeArt sundae;
     final GulfArt gulf;
     final Bitmap[] previews=new Bitmap[District.ALL.length];
@@ -29,7 +29,9 @@ final class Art {
     private final RectF dest=new RectF();
     private final AssetManager assets;
     private final Redraw redraw;
-    private final Frame[][][] robots=new Frame[3][5][];
+    // The two rail districts share the same three atlases and frame windows.
+    private final Frame[][][][] lineups=new Frame[4][][][];
+    private Frame[][][] robots;
     // Source windows within the first idle cell, in original sheet pixels.
     private static final Rect[][] HEADS={
         null,
@@ -62,29 +64,31 @@ final class Art {
         BitmapFactory.Options preview=new BitmapFactory.Options();
         preview.inSampleSize=4;
         for(District district:District.ALL){
-            try(InputStream stream=assets.open(district.asset+".png")){
+            try(InputStream stream=assets.open(district.panorama()+".png")){
                 previews[district.ordinal()]=BitmapFactory.decodeStream(stream,null,preview);
             }
         }
         // Keep every possible partner ready before the first input or family attack.
         for(Hero h:Hero.ALL)family.select(h);
-        // This constructor runs on the art worker. Both campaign entries
-        // must be ready before the picker can start the first frame.
-        bazaar=marketStreet();
-        promenade=bitmap(District.SUNDAE.asset);
-        sundae=new SundaeArt(assets,promenade);
+        // The art thread decodes all districts. No image I/O on the input
+        // callback that starts a district or switches to the next one.
+        for(District route:District.ALL){
+            if(route.vehicle())continue;
+            streets[route.ordinal()]=route==District.MARKET?marketStreet():bitmap(route.panorama());
+            int rank=route.legacyRank();
+            if(rank>0&&lineups[rank]==null)lineups[rank]=loadFoes(route);
+        }
+        sundae=new SundaeArt(assets,streets[District.SUNDAE.ordinal()]);
         gulf=new GulfArt(files,spark[0].sheet);
         select(District.MARKET,Hero.ESSA);
     }
     void warm(Hero h){family.select(h);}
     void select(District district,Hero hero){
         family.select(hero);
-        if(loaded==district||district==District.GULF)return;
-        try{
-            street=district==District.MARKET?bazaar:district==District.SUNDAE?promenade:bitmap(district.asset);
-            if(district!=District.SUNDAE)loadFoes(district);
-            loaded=district;
-        }catch(IOException e){throw new IllegalStateException(district.title,e);}
+        if(loaded==district||district.vehicle())return;
+        street=streets[district.ordinal()];
+        robots=lineups[district.legacyRank()];
+        loaded=district;
     }
     // Bake the stationary street tint once at 1:1. The camera then scrolls through it.
     private Bitmap marketStreet()throws IOException{
@@ -103,18 +107,15 @@ final class Art {
         b.setHasAlpha(false);b.prepareToDraw();
         return b;
     }
-    private void loadFoes(District district)throws IOException{
-        for(int actor=0;actor<3;actor++){
-            if(district==District.MARKET){
-                java.util.Arrays.fill(robots[actor],null);
-            }else{
-                Frame[] atlas=grid(district.grids[actor]+"_anim",6,6);
-                for(int i=0;i<5;i++){
-                    robots[actor][i]=new Frame[6];
-                    System.arraycopy(atlas,(i>=3?i+1:i)*6,robots[actor][i],0,6);
-                }
+    private Frame[][][] loadFoes(District district)throws IOException{
+        Frame[][][] pages=new Frame[3][5][6];
+        for(int actor=0;actor<pages.length;actor++){
+            Frame[] atlas=grid(district.grids[actor]+"_anim",6,6);
+            for(int i=0;i<5;i++){
+                System.arraycopy(atlas,(i>=3?i+1:i)*6,pages[actor][i],0,6);
             }
         }
+        return pages;
     }
     private Bitmap bitmap(String name)throws IOException{
         try(InputStream stream=assets.open(name+".png")){
@@ -170,6 +171,7 @@ final class Art {
         return new ColorMatrixColorFilter(m);
     }
     private final Paint tintKit=new Paint();
+    void fabric(boolean enabled){family.fabric=enabled;}
     void fighter(Canvas c,Fight f){
         int opacity=f.invincible>0&&f.action!=Fight.BURST&&f.clock%9<3?166:255;
         fighter(c,f,opacity);

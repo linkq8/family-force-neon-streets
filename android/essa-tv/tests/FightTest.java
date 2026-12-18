@@ -239,13 +239,13 @@ final class FightTest {
         check(f.lost&&!f.won&&f.health==0,"lose");f.start(false);
         check(f.health==MAX_HP&&!f.lost&&f.score==0&&f.wave==0,"restart");
         for(Hero hero:Hero.ALL)for(District district:District.ALL){
-            if(district==District.GULF)continue; // GulfTest drives the road controls
+            if(district.vehicle())continue; // GulfTest drives the road controls
           f.hero=hero;
           int firstScore=0,firstTime=0,firstHp=0;
           for(int fps:new int[]{30,60,120}){
             f.district=district;
             f.start(false);
-            int carry=0;
+            int carry=0,pulses=0,lockScore=-1;
             for(int frame=0;frame<fps*(f.sundae()?300:120)&&!f.won&&!f.lost;frame++){
                 carry+=60;
                 while(carry>=fps){
@@ -262,12 +262,23 @@ final class FightTest {
                             if(f.dx==0&&f.dy==0)f.press(f.power==100?BURST:f.chain%3==2?KICK:PUNCH);
                         }
                     }
+                    boolean advancing=f.freeze==0;
                     f.step();
+                    Breakup b=f.breakup;
+                    if(b.age>0){
+                        if(lockScore<0)lockScore=f.score;
+                        check(lockScore==f.score,"no double reward");
+                        if(advancing&&b.pulse()){
+                            check(b.index==pulses&&b.age==Breakup.TIME[pulses],"combat chain order");
+                            pulses++;
+                        }
+                    }
                     if(f.foes[0].state==WINDUP||f.foes[0].state==STRIKE)
                         check(f.foes[1].state!=WINDUP&&f.foes[1].state!=STRIKE,"attack token");
                     check(f.x>=94&&f.x<=1186&&f.y>=f.top()&&f.y<=f.bottom(),"stage bounds");
                 }
             }
+            check(pulses==10&&f.breakup.age==Breakup.END+1,"all combat pulses before victory");
             check(f.won&&f.bossWave()&&f.score>10000,"full run at "+fps+" "+hero+" "+district+" wave="+f.wave+" hp="+f.health+" ticks="+f.clock+" defeats="+f.defeated);
             if(fps==30){firstScore=f.score;firstTime=f.clock;firstHp=f.health;}
             else check(firstScore==f.score&&firstTime==f.clock&&firstHp==f.health,"render cadence");
@@ -348,7 +359,7 @@ final class FightTest {
         check(f.travel&&f.health>0,"revive on clear");
         other.dx=1;ticks(f,50);check(f.wave==1&&!f.travel,"second player drives camera");
         for(District d:District.ALL)for(int count=2;count<=4;count++){
-            if(d==District.GULF)continue; // covered with the driving pilot
+            if(d.vehicle())continue; // covered with the driving pilot
             Fight group=new Fight();group.lineup(Hero.ALL,count);group.district=d;group.start(false);
             for(int t=0;t<(group.sundae()?18000:5400)&&!group.won&&!group.lost;t++){
                 for(int i=0;i<count;i++){
@@ -478,6 +489,59 @@ final class FightTest {
         }
         System.out.println("PASS stalls, collection, hero abilities, split twin, nine goals");
     }
+    static void extended(){
+        check(District.ALL.length==9&&District.ALL[5]==District.OCEAN&&District.ALL[8]==District.SKY,"campaign 19");
+        for(District d:District.ALL){
+            Fight f=new Fight();f.district=d;f.start(false);f.trainBoss();f.step();
+            check(f.bossWave()&&(d.vehicle()?f.gulf.boss!=null:f.foes[0].boss),"direct boss "+d);
+            f.won=true;f.bossTicks=32;f.relics=GOALS[d.ordinal()];
+            check(f.medals()==0,"unranked training "+d);
+            f.start(false);f.won=true;f.bossTicks=32;f.relics=GOALS[d.ordinal()];
+            check(f.medals()==7,"ranked return "+d);
+        }
+        Fight f=arena(District.RELAY,Hero.ESSA);
+        f.y=f.liveRail();f.foes[0].y=f.y;f.storm=209;f.step();
+        check(f.health==f.hero.hp-8&&f.foes[0].broken>0,"relay shock");
+        f=arena(District.RELAY,Hero.ESSA);f.y=f.liveRail();
+        f.press(LEAP);ticks(f,11);f.storm=209;f.step();
+        check(f.health==f.hero.hp,"jump live lane");
+        f=arena(District.HARBOR,Hero.SHAIKHA);f.foes[0].y+=61;
+        f.press(PUNCH);ticks(f,9);check(f.foes[0].hp<500,"lane assist");
+        while(f.age<14)f.step();
+        f.press(DASH);ticks(f,2);check(f.action==DASH,"cancel to dodge");
+        f=arena(District.HARBOR,Hero.SHAIKHA);float y=f.y;
+        f.foes[0].y+=61;f.dy=-1;f.press(PUNCH);ticks(f,5);
+        check(f.y==y,"do not pull against input");
+        f=new Fight();f.district=District.MARKET;
+        f.lineup(new Hero[]{Hero.ESSA,Hero.ADAM},2);f.start(false);
+        Enemy e=f.foes[0];Fight mate=f.team[1];
+        e.spawn(504,538,500,false,100);mate.x=620;mate.y=538;mate.face=-1;
+        e.state=THROWN;e.thrower=f;f.grab=e;e.face=1;
+        mate.action=PUNCH;mate.age=6;mate.duration=20;f.step();
+        check(f.pairMask==3&&e.hp==394&&f.grab==null&&e.thrower==null&&f.score>=1410,"team throw conversion");
+        System.out.println("PASS direct training, nine medal sets, shock and jump, depth assist, dodge cancel, team slam");
+    }
+    static void savedRoutes(){
+        for(District d:District.ALL){
+            Fight f=new Fight();f.district=d;f.start(false);
+            check(RunSave.encode(f).isEmpty(),"fresh");
+            if(d.vehicle()){
+                f.gulf.tick=f.gulf.duration-1;f.step();
+            }else{
+                f.checkpoint=d.waves()-1;f.bank=811;f.saved[0]=4;f.saved[8]=93;
+            }
+            String data=RunSave.encode(f);
+            Fight g=new Fight();g.district=d;g.start(false);
+            check(!RunSave.load(g,data+"!"),"reject corruption");
+            check(RunSave.load(g,data)&&g.bossWave()&&g.fallen,"load boundary "+d);
+            if(!d.vehicle())check(g.score==811&&g.kills==4&&g.health==(d==District.SUNDAE?120:93),"resume stats "+d+" "+g.score+" "+g.kills+" "+g.health);
+            else check(g.gulf.boss!=null&&g.gulf.level==f.gulf.level,"resume vehicle");
+            g.trainBoss();check(RunSave.encode(g).isEmpty(),"training");
+        }
+        System.out.println("PASS nine durable checkpoints, corruption and training isolation");
+    }
     public static void main(String[] args){
+        savedRoutes();
+        extended();
         districts();rescue();palaceAndMarket();marketAnimation();strikeKeys();pacing();controllers();testContact();roster();market();fork();mainLoop();teamMode();System.out.println("PASS "+checks+" checks");}
 }

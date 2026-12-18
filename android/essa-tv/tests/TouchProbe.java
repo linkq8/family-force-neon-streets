@@ -74,7 +74,7 @@ final class TouchProbe {
         tap(w*.92f,h*.15f);check(!pad.editing,"exit editor");
         boolean enabled=a.audio.enabled;
         menu(884,260);check(enabled!=a.audio.enabled,"toggle");
-        menu(884,260);menu(884,642);check(a.screen==HOME&&enabled==a.audio.enabled,"settings back");
+        menu(884,260);menu(884,603);check(a.crt,"CRT on");menu(884,603);check(!a.crt,"CRT off");menu(884,664);check(a.screen==HOME&&enabled==a.audio.enabled,"settings back");
         menu(190,375);check(a.screen==ROSTER&&a.crew.ids[0]==TouchPad.DEVICE,"touch P1");
         menu(991,676);check(a.screen==HOME,"roster back");
         menu(190,375);menu(480,250);check(a.crew.picks[0]==Hero.ADAM,"pick Adam");
@@ -106,12 +106,12 @@ final class TouchProbe {
         check(!f.guard&&f.dx==0&&f.clock>clock&&a.screen==GAME,"resize in combat");
         key(TouchPad.PAUSE_BUTTON);check(a.screen==PAUSE,"pause");
         menu(620,442);check(a.screen==GUIDE,"controls");
-        menu(855,642);menu(620,300);check(a.screen==GAME,"resume");
+        menu(855,664);menu(620,300);check(a.screen==GAME,"resume");
         key(TouchPad.PAUSE_BUTTON);menu(620,510);check(a.screen==HOME,"home from pause");
         System.out.println("PASS "+name+" "+w+"x"+h+" stage="+stage+" nav + move + punch + pointer reorder + guard + cancel + live resize + pause");
     }
 
-    private void road(String name,int w,int h)throws Exception{
+    private void road(String name,int w,int h,int index)throws Exception{
         a.layout(0,0,w,h);
         menu(190,375);menu(120,250);menu(1160,675);
         check(a.screen==SELECT,"Gulf selection");
@@ -119,10 +119,10 @@ final class TouchProbe {
             menu(250,PICK_TOP+i*PICK_PITCH+30);
             check(a.choice==i,"selector row "+i);
         }
-        menu(250,PICK_TOP+2*PICK_PITCH+30);
-        if(w==1280)capture("gulf-select");
+        menu(250,PICK_TOP+index*PICK_PITCH+30);
+        if(w==1280)capture(name+"-select");
         menu(160,676);menu(642,660);
-        check(a.screen==GAME&&a.f.gulf!=null,"Gulf start");
+        check(a.screen==GAME&&a.f.gulf!=null&&a.stage==index,"drive start");
         Gulf g=a.f.gulf;
         Gulf.Driver car=g.team[0];
         float x=w*.17f,y=h*.65f,r=w*.8f;
@@ -146,24 +146,46 @@ final class TouchProbe {
             if(i%6==0)GulfTest.drive(a.f.gulf,a.crew);
             a.touch.visible=false;
             a.tick();
-            if(w==1280&&(i==458||i==2460||i==4210||i==6820))capture("road-"+i);
+            if(w==1280&&a.f.breakup.age==86)capture(name+"-burst");
+            if(w==1280&&(i==458||i==2460||i==4210||i==g.duration+300))capture(name+"-"+i);
         }
         check(a.screen==RESULT&&a.f.won,"road clear");
         a.screenAge=26;menu(229,470);
-        check(a.screen==INTRO&&a.f.gulf==null&&a.f.district==District.TRANSIT,"next after road");
+        if(index==8){
+            check(a.screen==INTRO&&a.f.district==District.SKY,"replay final");
+        }else check(a.screen==INTRO&&a.f.gulf==null&&a.f.district==District.ALL[index+1],"next after road");
         menu(640,660);key(TouchPad.PAUSE_BUTTON);menu(620,510);
         check(a.screen==HOME,"exit transit");
-        System.out.println("PASS "+name+" selection, driving, jump, fire, cancel, pause, retry, victory, transit");
+        System.out.println("PASS "+name+" selection, driving, jump, fire, cancel, pause, retry, victory, exit");
     }
     static void run(EssaActivity.Arena arena)throws Exception{
         TouchProbe p=new TouchProbe(arena);
         p.exercise("cover",2376,968,0);
         p.exercise("inner",2160,1856,1);
         p.exercise("compact",1280,720,0);
-        p.road("gulf-cover",2376,968);
-        p.road("gulf-inner",2160,1856);
-        p.road("gulf",1280,720);
-        p.menu(188,450);p.menu(1150,678);
+        for(int index:new int[]{2,5,8}){
+            String route=District.ALL[index].name().toLowerCase(java.util.Locale.US);
+            p.road(route+"-cover",2376,968,index);
+            p.road(route+"-inner",2160,1856,index);
+            p.road(route,1280,720,index);
+        }
+        for(int i=0;i<9;i++){
+            p.menu(188,450);p.menu(1150,678);
+            check(arena.screen==SELECT&&arena.trainingMode,"drill list");
+            p.menu(240,PICK_TOP+20+(i+1)*arena.pitch());
+            if(i==5)p.capture("drills");
+            p.menu(160,676);
+            for(int t=0;t<140;t++)arena.tick();
+            check(arena.screen==GAME&&arena.f.bossPractice&&arena.f.bossWave()&&arena.f.district==District.ALL[i],"boss drill "+i);
+            if(i==6){
+                for(int n=0;n<38;n++)arena.tick();
+                p.capture("relay");
+            }
+            if(i==6||i==8||i==5)p.capture("drill-"+i);
+            p.key(TouchPad.PAUSE_BUTTON);p.menu(620,510);
+        }
+        System.out.println("PASS all 9 direct boss drills");
+        p.menu(188,450);p.menu(1150,678);p.menu(160,676);
         check(arena.screen==GAME&&arena.f.practice,"training");
         for(int k:new int[]{Fight.PUNCH,Fight.KICK,Fight.LEAP,Fight.DASH,Fight.BURST,Fight.LINK}){
             p.key(k);check(arena.f.buffer==k,"button "+k);arena.f.buffer=0;
@@ -179,7 +201,7 @@ final class TouchProbe {
         p.menu(190,455);
         arena.key(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BUTTON_A));
         check(arena.crew.size==2&&arena.crew.ids[0]==TouchPad.DEVICE,"touch + pad join");
-        p.menu(1130,679);
+        p.menu(1130,679);p.menu(160,676);
         p.key(Fight.PUNCH);arena.key(new KeyEvent(KeyEvent.ACTION_DOWN,KeyEvent.KEYCODE_BUTTON_Y));
         check(arena.f.buffer==Fight.PUNCH&&arena.f.team[1].buffer==Fight.KICK&&arena.touch.visible,"independent attacks");
         System.out.println("PASS training + combat buttons + handoff + results + touch and controller co-op");

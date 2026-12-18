@@ -13,6 +13,24 @@ final class MarketMotion {
         if(hero==Hero.ADAM)return 8+i;
         return hero==Hero.SULAIMAN&&face<0?LEFT[i]:FAMILY[i];
     }
+    // 16 lateral weight samples per cycle. These only move the upper body,
+    // leaving the true opposite contacts and their foot heights untouched.
+    private static final float[] SWAY={0,.36f,.68f,.91f,1,.91f,.68f,.36f,0,-.36f,-.68f,-.91f,-1,-.91f,-.68f,-.36f};
+    static float sway(float cycle){
+        float u=cycle*16;
+        int i=(int)u;
+        return SWAY[i&15]+(u-i)*(SWAY[(i+1)&15]-SWAY[i&15]);
+    }
+    static float lean(Fight h){
+        if(h.action==Fight.FREE){
+            if(!h.moving)return .38f*(float)Math.sin(h.clock*.083+h.hero.ordinal());
+            return h.hero==Hero.ESSA?0:1.1f*sway(h.walk);
+        }
+        if(h.action!=Fight.PUNCH&&h.action!=Fight.KICK)return 0;
+        int hit=h.action==Fight.PUNCH?7:11;
+        return -1.2f*pulse(h.age,0,3,hit)+2.45f*pulse(h.age,3,hit,hit+6)
+            -.78f*pulse(h.age,hit+4,hit+7,h.duration);
+    }
     // Two smooth rises per cycle. Keep sprites rigid, shadows at the floor.
     static float lift(float cycle){
         float u=cycle*2;

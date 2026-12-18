@@ -191,13 +191,13 @@ final class TouchPad {
         if(u<0||v<0||u>=1280||v>=720)return NO_HIT;
         switch(a.screen){
             case HOME:return row(u,v,65,340,302,81,HOME_ROWS.length);
-            case GUIDE:return row(u,v,713,166,488,64,GUIDE_ROWS.length);
+            case GUIDE:return row(u,v,713,166,488,59,GUIDE_ROWS.length);
             case ROSTER:
                 if(v<637)return (int)(u/320);
                 return u>=1060?ACCEPT:u>=910?BACK:NO_HIT;
             case SELECT:
                 if(v>=637&&u>=65&&u<465)return u<257?ACCEPT:BACK;
-                return row(u,v,82,PICK_TOP,475,PICK_PITCH,DISTRICTS.length);
+                return row(u,v,82,PICK_TOP,475,a.pitch(),a.rows().length);
             case PAUSE:return row(u,v,426,277,420,68,PAUSE_ROWS.length);
             case RESULT:return a.screenAge<24?NO_HIT:row(u,v,77,439,501,74,a.rows().length);
             default:return NO_HIT;

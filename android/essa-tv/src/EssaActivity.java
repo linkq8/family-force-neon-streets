@@ -133,7 +133,26 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             for(int i=0;i<Gulf.SOUNDS.length;i++)names[CLIPS.length+i]="Gulf/"+Gulf.SOUNDS[i];
             tracks=new StageMusic(assets,names);
         }
-        public void cue(int index){if(enabled)tracks.play(CLIPS.length+index,1,1,1);}
+        void explosion(Breakup b){
+            if(!enabled||!b.pulse())return;
+            boolean core=b.age==Breakup.CORE;
+            float pan=Fight.clamp((b.cx(b.index)-640)/1350,-.38f,.38f);
+            float gain=core?.90f:b.index%2==0?.56f:.44f;
+            float pitch=core?.73f:1.18f-.042f*b.index+(b.index%2)*.18f;
+            tracks.play(CLIPS.length+Gulf.BLAST,gain*(1-Math.max(0,pan)),gain*(1+Math.min(0,pan)),pitch);
+            if(core){tracks.accent(420);tracks.play(CLIPS.length+Gulf.FINISH,.57f,.57f,.94f);}
+            else if(b.index==0)tracks.accent(225);
+        }
+        private int blastIndex;
+        private static final float[] BLAST_PITCH={.93f,1.09f,.85f,1.02f,.95f,1.13f};
+        public void cue(int index){
+            if(!enabled)return;
+            if(index==Gulf.BLAST){
+                float pitch=BLAST_PITCH[blastIndex];
+                blastIndex=(blastIndex+1)%BLAST_PITCH.length;
+                tracks.play(CLIPS.length+index,.78f,.78f,pitch);
+            }else tracks.play(CLIPS.length+index,1,1,1);
+        }
         void play(int i){play(i,640,1);}
         void play(int i,float x,float pitch){
             if(!enabled)return;
@@ -151,10 +170,18 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
         static final int HOME=0,GUIDE=1,INTRO=2,GAME=3,PAUSE=4,RESULT=5,SELECT=6,ROSTER=7;
         static final String[] HOME_ROWS={"PLAY","TRAINING","SETTINGS","EXIT"};
         static final String[] PAUSE_ROWS={"RESUME","RESTART","CONTROLS","MAIN MENU"};
-        static final String[] GUIDE_ROWS={"BUTTON LAYOUT","SOUND","MOTION & RUMBLE","PLAY INTRO","GITHUB UPDATES","TOUCH LAYOUT","SUIT COLOR","BACK"};
-        static final int PICK_TOP=204,PICK_PITCH=71;
+        static final String[] GUIDE_ROWS={"BUTTON LAYOUT","SOUND","MOTION & RUMBLE","PLAY INTRO","GITHUB UPDATES","TOUCH LAYOUT","SUIT COLOR","CRT FILTER","BACK"};
+        static final int PICK_TOP=177,PICK_PITCH=50;
         static final String[] DISTRICTS=new String[District.ALL.length];
-        static {for(District d:District.ALL)DISTRICTS[d.ordinal()]=d.title;}
+        static final String[] DRILLS=new String[District.ALL.length+1];
+        static {
+            DRILLS[0]="FREE TRAINING";
+            for(District d:District.ALL){
+                DISTRICTS[d.ordinal()]=d.mini;
+                DRILLS[d.ordinal()+1]="0"+(d.ordinal()+1)+"    /    "+d.names[2];
+            }
+        }
+        int pitch(){return trainingMode?45:PICK_PITCH;}
         static final String[] NEXT_ROWS={"NEXT STAGE","REPLAY STAGE","MAIN MENU"};
         static final String[] RETRY_ROWS={"RETRY CHECKPOINT","MAIN MENU"};
         static final String[] END_ROWS={"PLAY AGAIN","MAIN MENU"};
@@ -170,7 +197,9 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
         int screen,choice,previous,animation,screenAge,high,stage,menuDevice=Crew.NONE;
         boolean trainingMode,legacy,shake,disconnected,record;
         String lastInput="Press a button";
-        boolean cinema;
+        boolean cinema,crt;
+        int gain, gainAge, dodgeAge, counterAge;
+        float gainX,gainY;
         private boolean active;
         final Crew crew=new Crew();
         final TouchPad touch;
@@ -182,12 +211,13 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             touch=new TouchPad(context.getPackageManager().hasSystemFeature(
                     android.content.pm.PackageManager.FEATURE_TOUCHSCREEN));
             prefs=settings;touch.bind(prefs);
-            medals=prefs.getInt("districtMedals",0)&511;
-            f.suit=Math.max(0,Math.min(Integer.bitCount(medals)/3,prefs.getInt("suit",0)));
+            stage=Math.max(0,Math.min(District.ALL.length-1,prefs.getInt("lastRoute",0)));
+            medals=prefs.getInt("districtMedals",0)&0x7ffffff;
+            f.suit=Math.max(0,Math.min(Math.min(3,Integer.bitCount(medals)/3),prefs.getInt("suit",0)));
             f.hero=Hero.saved(prefs.getString("hero","ESSA"));
             for(Hero h:Hero.ALL)best[h.ordinal()]=prefs.getInt(h.scoreKey,0);
             high=best[f.hero.ordinal()];
-            legacy=prefs.getBoolean("legacy",false);shake=prefs.getBoolean("shake",true);
+            crt=prefs.getBoolean("crt",false);legacy=prefs.getBoolean("legacy",false);shake=prefs.getBoolean("shake",true);
             audio=new Audio(context.getAssets());audio.enabled=prefs.getBoolean("sound",true);
         }
         void attach(Art art){
@@ -224,6 +254,7 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             audio.music(screen==RESULT?(f.won?"win":"loss"):screen==GAME||screen==INTRO?f.song():"menu");
         }
         private void change(int next){
+            if(next!=INTRO)bridge=false;
             previous=screen;screen=next;choice=screenAge=0;invalidate();resetControls();
             syncMusic();
             if(next==RESULT&&active&&audio.enabled){
@@ -236,23 +267,46 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             android.util.Log.i("EssaTV","screen="+screen+" district="+f.district+" wave="+f.wave+
                 " travel="+f.travel+" cleared="+f.won+" score="+f.score+" hp="+f.health+" hero="+f.hero);
         }
+        String saveSlot;
+        int persisted;
+        boolean continuing,bridge;
+        String slot(int district){return RunSave.key(district,crew.picks,crew.size);}
+        private void checkpoint(){
+            if(saveSlot==null||f.checkpoint<=persisted||f.won||f.lost)return;
+            String bytes=RunSave.encode(f);
+            if(!bytes.isEmpty()){
+                prefs.edit().putString(saveSlot,bytes).putInt("lastRoute",stage).apply();
+                persisted=f.checkpoint;
+            }
+        }
         private void start(boolean training){
             pacing.reset();
             f.district=training?District.MARKET:District.ALL[stage];
             f.lineup(crew.picks,crew.size);
             display.load(f.district);
             f.start(training);
+            continuing=false;persisted=0;
+            saveSlot=trainingMode||training?null:slot(stage);
+            if(saveSlot!=null){
+                if(screen==PAUSE){
+                    prefs.edit().remove(saveSlot).apply();
+                }else{
+                    continuing=RunSave.load(f,prefs.getString(saveSlot,""));
+                    if(continuing)persisted=f.checkpoint;
+                }
+            }
+            if(trainingMode&&!training)f.trainBoss();
             reveal=0;record=false;
             if(f.gulf!=null)f.gulf.audio=audio;
             high=prefs.getInt(f.district.asset,0);
-            change(training?GAME:INTRO);
+            change(trainingMode?GAME:INTRO);
         }
         String[] rows(){
             switch(screen){
                 case PAUSE:return PAUSE_ROWS;
                 case GUIDE:return GUIDE_ROWS;
-                case RESULT:return f.lost&&f.checkpoint>0?RETRY_ROWS:f.won&&stage+1<District.ALL.length?NEXT_ROWS:END_ROWS;
-                case SELECT:return DISTRICTS;
+                case RESULT:return f.bossPractice?END_ROWS:f.lost&&f.checkpoint>0?RETRY_ROWS:f.won&&stage+1<District.ALL.length?NEXT_ROWS:END_ROWS;
+                case SELECT:return trainingMode?DRILLS:DISTRICTS;
                 default:return HOME_ROWS;
             }
         }
@@ -262,10 +316,10 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
                 case GAME:case INTRO:pause();break;
                 case PAUSE:change(GAME);break;
                 case GUIDE:change(previous);choice=2;break;
-                case SELECT:openRoster(false);break;
+                case SELECT:openRoster(trainingMode);break;
                 case ROSTER:change(HOME);choice=trainingMode?1:0;break;
                 case RESULT:change(HOME);break;
-                case HOME:((Activity)getContext()).finish();break;
+                case HOME:if(getContext() instanceof Activity)((Activity)getContext()).finish();else android.os.Process.killProcess(android.os.Process.myPid());break;
             }
         }
         private void openRoster(boolean training){
@@ -285,10 +339,12 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
                     f.hero=crew.picks[0];
                     prefs.edit().putString("hero",f.hero.name()).apply();
                     high=best[f.hero.ordinal()];
-                    if(trainingMode)start(true);
-                    else{change(SELECT);choice=stage;}
+                    change(SELECT);choice=trainingMode?0:stage;
                     break;
-                case SELECT:stage=choice;start(false);break;
+                case SELECT:
+                    if(trainingMode&&choice==0)start(true);
+                    else{stage=choice-(trainingMode?1:0);start(false);}
+                    break;
                 case INTRO:change(GAME);break;
                 case PAUSE:
                     if(choice==0)change(GAME);
@@ -300,19 +356,25 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
                     if(choice==0){legacy=!legacy;prefs.edit().putBoolean("legacy",legacy).apply();}
                     else if(choice==1){audio.enabled=!audio.enabled;prefs.edit().putBoolean("sound",audio.enabled).apply();syncMusic();}
                     else if(choice==2){shake=!shake;prefs.edit().putBoolean("shake",shake).apply();}
+                    else if((choice==3||choice==4)&&!(getContext() instanceof EssaActivity)){
+                        lastInput="APK ONLY";invalidate();
+                    }
                     else if(choice==3)((EssaActivity)getContext()).playIntro();
                     else if(choice==4)getContext().startActivity(new android.content.Intent(getContext(),com.familyforce.updates.UpdateActivity.class));
                     else if(choice==5){if(touch.visible){touch.clear();touch.editing=true;invalidate();}}
                     else if(choice==6){
-                        f.suit=(f.suit+1)%(Integer.bitCount(medals)/3+1);
+                        f.suit=(f.suit+1)%(Math.min(3,Integer.bitCount(medals)/3)+1);
                         prefs.edit().putInt("suit",f.suit).apply();invalidate();
+                    }else if(choice==7){
+                        crt=!crt;prefs.edit().putBoolean("crt",crt).apply();invalidate();
                     }else back();
                     break;
                 case RESULT:
                     if(choice==rows().length-1)change(HOME);
                     else{
                         if(rows()==RETRY_ROWS){pacing.reset();f.retry();change(GAME);if(f.bossWave())reveal=84;break;}
-                        if(choice==0&&rows()==NEXT_ROWS)stage++;
+                        bridge=choice==0&&rows()==NEXT_ROWS;
+                        if(bridge)stage++;
                         start(false);
                     }
                     break;
@@ -325,14 +387,22 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
         private void pick(int seat,int direction){
             crew.cycle(seat,direction);screenAge=0;invalidate();choice=crew.picks[0].ordinal();audio.play(Audio.MOVE);
         }
-        private void rumble(int i){
-            if(!shake)return;
-            if(crew.ids[i]==TouchPad.DEVICE)return;
+        private final int[] lastRumble={-100,-100,-100,-100};
+        private static final int[] RUMBLE_MS={15,28,44,68},RUMBLE_FORCE={53,99,158,211};
+        private void rumble(int i,int strength){
+            if(!shake||animation-lastRumble[i]<5)return;
+            lastRumble[i]=animation;
+            if(crew.ids[i]==TouchPad.DEVICE){
+                if(touch.vibrate&&strength>0)performHapticFeedback(strength>1?
+                    android.view.HapticFeedbackConstants.LONG_PRESS:android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                return;
+            }
             InputDevice d=InputDevice.getDevice(crew.ids[i]);
             if(d==null)return;
             try{
                 android.os.Vibrator v=d.getVibrator();
-                if(v.hasVibrator())v.vibrate(android.os.VibrationEffect.createOneShot(42,118));
+                if(v.hasVibrator())v.vibrate(android.os.VibrationEffect.createOneShot(RUMBLE_MS[strength],
+                    v.hasAmplitudeControl()?RUMBLE_FORCE[strength]:android.os.VibrationEffect.DEFAULT_AMPLITUDE));
             }catch(SecurityException ignored){}
         }
         private void positionControls(WindowInsets insets){
@@ -506,6 +576,7 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             return true;
         }
         private void result(){
+            if(f.bossPractice){record=false;change(RESULT);return;}
             int award=f.medals()<<(3*f.district.ordinal());
             if((medals|award)!=medals){
                 medals|=award;prefs.edit().putInt("districtMedals",medals).apply();
@@ -513,6 +584,8 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             record=f.won&&f.score>high;
             if(f.won){
                 SharedPreferences.Editor editor=prefs.edit();
+                if(saveSlot!=null)editor.remove(saveSlot);
+                editor.putInt("lastRoute",Math.min(stage+1,District.ALL.length-1));
                 if(record){high=f.score;editor.putInt(f.district.asset,high);}
                 if(f.score>best[f.hero.ordinal()]){
                     best[f.hero.ordinal()]=f.score;editor.putInt(f.hero.scoreKey,f.score);
@@ -522,13 +595,32 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             change(RESULT);
         }
         private void challenge(){
-            reveal=108;audio.tracks.accent(340);syncMusic();audio.play(Audio.ALERT);
+            reveal=84;audio.tracks.accent(340);syncMusic();audio.play(Audio.ALERT);
         }
         void tick(){
+            if(screen!=GAME||screenAge==0)gainAge=dodgeAge=counterAge=0;
+            int before=f.score, parry=f.parries,dodge=f.dodges;
+            advanceArena();
+            if(screen==GAME&&f.checkpoint>persisted&&saveSlot!=null)checkpoint();
+            if(screen!=GAME||reveal>0)return;
+            if(gainAge>0)--gainAge;
+            if(dodgeAge>0)--dodgeAge;
+            if(counterAge>0)--counterAge;
+            if(f.score>before&&f.breakup.age==0){
+                gain=(gainAge>22?gain:0)+f.score-before;gainAge=34;
+                gainX=f.gulf==null?f.x+f.face*57:f.gulf.team[0].x+93;
+                gainY=f.gulf==null?f.y-f.z-225*f.hero.scale:f.gulf.team[0].y-f.gulf.team[0].z-146;
+            }
+            if(f.parries>parry)counterAge=24;
+            if(f.dodges>dodge)dodgeAge=24;
+        }
+        private void advanceArena(){
             animation++;screenAge++;
             if(screen==INTRO&&screenAge>=(f.enhanced()||f.gulf!=null?270:96)){change(GAME);return;}
             if(screen!=GAME)return;
             if(reveal>0){reveal--;return;}
+            if(shake&&(screenAge&1)==1&&(f.gulf!=null?f.gulf.finish>0&&f.gulf.finish<21:
+                    f.breakup.age>0&&f.breakup.age<16))return;
             int calls=f.callSerial;
             if(f.gulf!=null){
                 boolean boss=f.gulf.boss!=null;
@@ -540,10 +632,13 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
                 f.step();
                 if(audio.enabled&&calls!=f.callSerial)audio.tracks.call(f.callId);
                 Gulf road=f.gulf;
-                if(road.finish==1)audio.tracks.accent(490);
+                if(road.finish>0)audio.explosion(f.breakup);
+                for(Gulf.Driver d:road.team)if(d.hurt==12||f.breakup.age==Breakup.CORE&&d.hp>0)
+                    rumble(d.seat,d.hp==0||road.finish>0?3:2);
                 if(!boss&&road.boss!=null)challenge();
                 float pressure=road.boss==null?.08f+road.section*.1f:.27f+road.boss.phase*.23f;
                 for(Gulf.Driver d:road.team)if(d.hp>0&&d.hp<30){pressure+=.16f;break;}
+                if(road.boss!=null)pressure=Math.max(pressure,.24f+.76f*(1-road.boss.hp/road.boss.max));
                 audio.tracks.intensity(road.finish>0?0:pressure);
                 if(f.won||f.lost)result();
                 return;
@@ -559,7 +654,14 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             int guards=f.guards,parries=f.parries,kos=f.defeated,meter=f.power;
             f.step();
             if(audio.enabled&&calls!=f.callSerial)audio.tracks.call(f.callId);
-            if(f.transition==84)audio.tracks.accent(490);
+            if(f.district==District.RELAY&&!f.travel&&f.transition==0&&activeTick){
+                if(f.discharge()==151)audio.play(Audio.ALERT,640,1.1f);
+                if(f.discharge()==210)audio.play(Audio.QUAKE,640,1.26f);
+            }
+            if(activeTick){
+                audio.explosion(f.breakup);
+                if(f.breakup.age==Breakup.CORE)for(int i=0;i<f.players;i++)rumble(i,3);
+            }
             if(prize>1&&f.prize==0&&!f.travel)audio.play(Audio.CONFIRM,f.crateX,1.2f);
             if(boxes!=f.crateSound)audio.play(f.crateHits==2?Audio.GATE:Audio.GUARD,f.crateX,1.19f);
             if(links!=f.linkSound){
@@ -569,7 +671,7 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             for(int i=0;i<f.players;i++){
                 Fight h=f.team[i];
                 if(h.fxTicks==11&&activeTick){
-                    if(h.chargedHit||h.action==Fight.KICK)rumble(i);
+                    rumble(i,h.chargedHit||h.linked?3:h.action==Fight.KICK?2:h.chain>1?1:0);
                     if(i>0)audio.play(h.action==Fight.PUNCH?Audio.HIT:Audio.KICK,h.fx,h.impactPitch());
                 }
                 if(i>0&&activeTick&&h.action==Fight.BURST&&h.age==0)audio.play(Audio.SPECIAL+h.hero.ordinal(),h.x,1);
@@ -594,10 +696,10 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             if(meter<100&&f.power==100)audio.play(Audio.FULL);
             else if(!traveling&&f.travel)audio.play(Audio.GATE);
             if(wave!=f.wave){
-                if(f.enhanced()&&f.bossWave())challenge();else syncMusic();
+                if(f.bossWave())challenge();else syncMusic();
             }
             float level=0;
-            if(f.enhanced()&&!f.travel){
+            if(!f.practice&&!f.travel){
                 level=.02f+(f.wave>=3?.08f:0);
                 for(Fight.Enemy e:f.foes)if(e.state==Fight.WINDUP||e.state==Fight.STRIKE)level+=.075f;
                 for(int i=0;i<f.players;i++){
@@ -606,10 +708,12 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
                 }
                 if(f.bossWave()){
                     int phase=Sundae.phase(f.foes[0]);
-                    level=phase==3?.56f:phase==2?.27f:.09f;
+                    level+=phase==3?.56f:phase==2?.27f:.09f;
                 }
             }
-            audio.tracks.intensity(level);
+            if(f.bossWave()&&f.foes[0].hp>0&&f.foes[0].max>0)
+                level=Math.max(level,.16f+.84f*(1-f.foes[0].hp/(float)f.foes[0].max));
+            audio.tracks.intensity(f.breakup.age==0?level:0);
             if(f.won||f.lost)result();
         }
         @Override public void doFrame(long now){
@@ -617,9 +721,9 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             if(cinema||display==null)return;
             int steps=pacing.advance(now,screen==GAME);
             for(int i=0;i<steps;i++)tick();
-            // Static menus redraw on input. The playfield remains driven by vsync.
+            // Animate the title at half cadence. Other menus can settle after the entry motion.
             if(steps>0&&(screen==GAME||screen==INTRO||screenAge<=24||
-                    screen==PAUSE||screen==SELECT||screen==GUIDE))invalidate();
+                    screen==PAUSE||screen==SELECT||screen==GUIDE||shake&&screen==HOME&&(animation&1)==0))invalidate();
             Choreographer.getInstance().postFrameCallback(this);
         }
         @Override protected void onDraw(Canvas canvas){

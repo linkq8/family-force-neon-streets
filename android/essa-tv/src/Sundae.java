@@ -93,6 +93,7 @@ final class Sundae {
         }
         float speed=SPEED[e.type]*(phase==3?1.48f:1);
         float mx=d>range*.68f?e.face*speed:d<85?-e.face*speed*.6f:0;
+        if(occupied&&!e.boss&&d<range*.8f)mx=-e.face*speed*.55f;
         float my=clamp(dy+(occupied?(slot%2==0?-55:55):0),-speed*.72f,speed*.72f)+steer;
         e.x=clamp(e.x+mx,80,1200);e.y=clamp(e.y+my,535,658);
         e.moving=Math.abs(mx)+Math.abs(my)>.4;

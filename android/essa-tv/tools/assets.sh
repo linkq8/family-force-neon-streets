@@ -73,3 +73,13 @@ cp Districts/night.png Districts/pad.png "$out/assets/Districts/"
 for i in 0 1 2 3;do
     ffmpeg -nostdin -y -v error -i "Districts/call$i.mp3" -map_metadata -1 -ar 32000 -ac 1 -c:a pcm_s16le -fflags +bitexact "$out/assets/Districts/call$i.wav"
 done
+
+# Keep the reviewed fleet sprite sheets byte-identical in the Android package.
+(cd Fleet && shasum -a 256 -c SHA256SUMS.txt)
+mkdir -p "$out/assets/Fleet"
+cp Fleet/{breakwater-v3,lagoon-v2,vector-v6,aurora-v3,gem21}.png "$out/assets/Fleet/"
+cp Fleet/horizon-v1.png "$out/assets/stage_ocean.png"
+for pair in stage_ocean:Ocean-Rush stage_sky:Sky-Strike;do
+    ffmpeg -v error -nostdin -y -i "Fleet/${pair#*:}.mp3" -ar 48000 -ac 2 -f s16le "$out/assets/${pair%:*}.pcm"
+done
+cp Fleet/storm20.png "$out/assets/stage_relay.png"

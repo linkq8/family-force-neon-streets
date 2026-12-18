@@ -2,7 +2,7 @@ package com.familyforce.essa.tv;
 
 import static java.lang.Math.*;
 
-/** Road-only simulation. No Android calls or per-tick collection allocations. */
+/** Shared road, sea and air simulation. No Android calls or per-tick collection allocations. */
 final class Gulf {
     static final int DURATION=6720, BOSS=3;
     static final int COIN=0, GEAR=1, REPAIR=2, SHIELD=3, MAGNET=4,
@@ -16,15 +16,27 @@ final class Gulf {
         "gun0p2","gun1p2","gun2p2","gun3p2","gun0p3","gun1p3","gun2p3","gun3p3"};
     static final String[] AREAS={"GULF ROAD","THE BRIDGE","NEON TUNNEL","FINAL CROSSING"};
     static final String[] WEAPONS={"","","","","","RAPID FIRE","TRIPLE","LASER","HEAVY","ROCKETS","PLASMA","ARC"};
-    static final String[] GUNS={"IMPACT","PLASMA","FROST","VOLT"};
+    static final String[] GUNS={"IMPACT","PLASMA","FROST","VOLT","DEPTH","RING","PEARL","ROTARY","COMET","LANCE","PETAL","BRASS"};
+    static final String[][] ZONES={AREAS,{"BREAKWATER","PEARL RUN","MINEFIELD","OPEN WATER"},
+        {"LIFTOFF","CLOUD BANK","STORM CELL","EYEWALL"}};
+    static final String[][] OBJECTIVES={{"TITAN  /  CANNONS","TITAN  /  CORE","TITAN  /  JUMP SHOT"},
+        {"ABYSS  /  TURRETS","ABYSS  /  HULL","ABYSS  /  WAVE SHOT"},
+        {"FORT  /  ENGINES","FORT  /  SHIELD","FORT  /  CLIMB + FIRE"}};
+    static final int[][] HAZARDS={{BAR,RAMP,OIL,CRATE,GATE,MINE,BARREL,RAMP,BAR,OIL,WRECK,GATE},{MINE,RAMP,CRATE,OIL,MINE,BARREL,RAMP,MINE,GATE,CRATE},
+        {CRATE,RAMP,GATE,MINE,BARREL,GATE,RAMP,OIL,MINE,GATE}};
+    final int route,duration;
     static final int[] TIME={0,0,0,480,540,600,720,360,480,600,510,510};
-    private static final int[] CYCLE={0,1,0,2,1,2,0,1,2,0,2,1}, GATES={BAR,RAMP,OIL,CRATE,GATE,MINE,BARREL,RAMP,BAR,OIL,WRECK,GATE};
+    private static final int[] CYCLE={0,1,0,2,1,2,0,1,2,0,2,1};
     private static final int[] HEAL={REPAIR,SHIELD,MAGNET};
-    private static final int[] DAMAGE={19,8,15,6},RATE={11,9,9,4},SPEED={27,24,21,29},HP={46,58,102};
+    private static final int[] DAMAGE={19,8,15,6,25,14,20,7,18,10,6,8},RATE={11,9,9,4,14,8,12,4,10,11,10,5},SPEED={27,24,21,29,18,32,17,29,13,35,23,31},HP={46,58,102};
     // Native source rectangles, contact point, bore centres and wheels.
     static final class Car {
         final int x,y,w,h,base,u,v,v2,ax,bx,ay,r;
         final float span;
+        Car(int x,int y,int w,int h,float span,int u,int v,int v2){
+            // Floating craft use the centre bore one lane above the simulation anchor.
+            this(x,y,w,h,round((v+v2)*.5f+w/span),span,u,v,v2,x+w/4,x+3*w/4,0,0);
+        }
         Car(int x,int y,int w,int h,int base,float span,int u,int v,int v2,int ax,int bx,int ay,int r){
             this.x=x;this.y=y;this.w=w;this.h=h;this.base=base;this.span=span;
             this.u=u;this.v=v;this.v2=v2;this.ax=ax;this.bx=bx;this.ay=ay;this.r=r;
@@ -34,10 +46,19 @@ final class Gulf {
         new Car(878,210,416,312,500,2.12f,1243,304,304,968,1159,462,29),
         new Car(890,201,392,322,503,2.03f,1205,304,326,972,1166,464,32),
         new Car(909,207,360,318,506,1.91f,1231,321,321,977,1147,470,31),
-        new Car(898,210,378,320,510,1.88f,1210,307,307,985,1183,467,34)
+        new Car(898,210,378,320,510,1.88f,1210,307,307,985,1183,467,34),
+        new Car(542,219,500,284,2.25f,1008,362,362),
+        new Car(1086,258,536,238,2.46f,1590,391,391),
+        new Car(460,175,554,360,2.16f,970,331,331),
+        new Car(1169,191,542,330,2.08f,1673,380,402),
+        new Car(620,243,362,248,2.07f,942,429,429),
+        new Car(1058,243,498,256,2.53f,1524,388,406),
+        new Car(534,215,510,292,2.44f,1007,382,382),
+        new Car(1118,209,520,308,2.34f,1592,445,445)
     };
     static final class Driver {
-        final int id,seat;
+        final int id,seat,model;
+        int port;
         final Car car;
         final float scale;
         float x,y,z,vy,stick,target;
@@ -45,23 +66,26 @@ final class Gulf {
         int hp=100,inv,slow,shield,magnet,weapon,time,jump,lock,cool,round,revive;
         int pending,delay,kind,flash,flash2,barrel,beamLife,shortcut;
         int ramp,ringCoins,coins,perfect,airKills,rescues,kills,near,loss,land,hurt;
-        float angle,launchAngle,startHeight,bounce;
+        float angle,launchAngle,startHeight,bounce,recoil;
         float damage;
         boolean charged,penetrate;
-        Driver(int seat,int id,float rail,float x,float y){
+        Driver(int seat,int id,float rail,float x,float y,int route){
             this.seat=seat;this.id=id;this.x=x;this.y=y;
-            car=CARS[id];scale=car.span*rail/car.w;
+            model=id+4*route;car=CARS[model];scale=car.span*rail/car.w;
         }
+        float boreX(boolean second){return model==7&&port==1?1665:car.u;}
+        float boreY(boolean second){return model==7?380+11*port:second?car.v2:car.v;}
         float muzzleX(){return muzzleX(false);}
         float muzzleX(boolean second){
-            return x+scale*((car.u-car.x-car.w*.5f)*(float)cos(angle)-((second?car.v2:car.v)-car.base)*(float)sin(angle));
+            return x+scale*((boreX(second)-car.x-car.w*.5f)*(float)cos(angle)-(boreY(second)-car.base)*(float)sin(angle));
         }
-        float muzzleY(boolean second){return y-z+bounce+scale*((car.u-car.x-car.w*.5f)*(float)sin(angle)+((second?car.v2:car.v)-car.base)*(float)cos(angle));}
+        float muzzleY(boolean second){return y-z+bounce+scale*((boreX(second)-car.x-car.w*.5f)*(float)sin(angle)+(boreY(second)-car.base)*(float)cos(angle));}
         void clear(){fire=tap=jumpRequest=drag=false;stick=0;}
     }
     static final class Bot {
         float x,y,cy,hp,max,tx,ty,tc;
-        int k,id,row,age,wait,tell,pattern,count,phase,passed,chill,hit;
+        int k,id,row,age,wait,tell,pattern,count,phase,passed,chill,hit,shotTick;
+        float firedX,firedY;
         int lastSeat,lastTick,nextPair;boolean ram,rear;float leftGun,rightGun;int nextRamp,freeze;
     }
     static final class Shot {
@@ -84,6 +108,7 @@ final class Gulf {
     final Prop[] traps=new Prop[24],items=new Prop[48];
     final Flash[] effects=new Flash[40];
     final float rail;
+    int lossDelay;
     int tick,section,level=1,gears,charge,burst,score,kills,streak,best,near,hits,finish,hintTime;
     boolean won,lost;
     float speed,scroll;
@@ -95,6 +120,13 @@ final class Gulf {
         final int score,level,gears,kills,best,near,charge,streak,hits,burst,nitro;
         final float scroll;
         final int[][] people;
+        Save(java.nio.ByteBuffer b,int count){
+            score=b.getInt();level=b.getInt();gears=b.getInt();kills=b.getInt();best=b.getInt();
+            near=b.getInt();charge=b.getInt();streak=b.getInt();hits=b.getInt();burst=b.getInt();
+            nitro=b.getInt();scroll=b.getFloat();
+            people=new int[count][12];
+            for(int[] pilot:people)for(int i=0;i<pilot.length;i++)pilot[i]=b.getInt();
+        }
         Save(Gulf r){
             score=r.score;level=r.level;gears=r.gears;kills=r.kills;best=r.best;near=r.near;
             charge=r.charge;streak=r.streak;hits=r.hits;burst=r.burst;nitro=r.nitro;scroll=r.scroll;
@@ -105,7 +137,7 @@ final class Gulf {
     }
     Save checkpoint;
     void resume(Save a){
-        tick=DURATION;section=3;scroll=a.scroll;speed=cruise(tick);level=a.level;gears=a.gears;
+        tick=duration;section=3;scroll=a.scroll;speed=cruise(tick);level=a.level;gears=a.gears;
         score=a.score;kills=a.kills;best=a.best;near=a.near;charge=a.charge;streak=a.streak;
         hits=a.hits;burst=a.burst;nitro=a.nitro;
         for(Driver p:team){
@@ -147,17 +179,17 @@ final class Gulf {
         if(forkX< -160)fork=-1;
     }
     Gulf(Fight f){
-        encounter=f;
+        encounter=f;route=f.district.route();duration=route==1?5760:route==2?5940:DURATION;
         int n=f.players;
         rail=n==1?125:n==2?111:91;
         lanes=n>2?new int[]{372,464,556,648}:new int[]{386,511,636};
         team=new Driver[n];
-        for(int i=0;i<n;i++)team[i]=new Driver(i,f.team[i].hero.ordinal(),rail,n==1?191:144+(i%2)*164,lanes[n==1?1:i]);
+        for(int i=0;i<n;i++)team[i]=new Driver(i,f.team[i].hero.ordinal(),rail,n==1?191:144+(i%2)*164,lanes[n==1?1:i],route);
         for(int i=0;i<bots.length;i++)bots[i]=new Bot();
         for(int i=0;i<shots.length;i++)shots[i]=new Shot();
         for(int i=0;i<traps.length;i++)traps[i]=new Prop();
         for(int i=0;i<items.length;i++)items[i]=new Prop();
-        for(int i=0;i<effects.length;i++){effects[i]=new Flash();effects[i].age=19;}
+        for(int i=0;i<effects.length;i++){effects[i]=new Flash();effects[i].age=40;}
         java.util.Arrays.fill(recent,-4);
     }
     void clear(){for(Driver p:team)p.clear();}
@@ -184,9 +216,12 @@ final class Gulf {
         p.hurt=12;p.loss+=min(p.hp,n);p.hp=max(0,p.hp-n);p.inv=75;streak=0;charge=max(0,charge-2);
         sound(HURT);fx(p.x+27,p.y-p.z-57,98,false);
         if(p.hp==0){
-            p.pending=p.flash=p.flash2=p.beamLife=0;p.revive=390;encounter.fallen=true;
+            p.pending=p.flash=p.flash2=p.beamLife=0;p.revive=390;
+            float cy=p.y-p.z-rail*(route==0?.61f:1);
+            fx(p.x-42,cy,138,true);fx(p.x+36,cy-11,177,true);
+            sound(BLAST);encounter.fallen=true;
             for(Driver q:team)if(q.hp>0)return;
-            lost=true;clear();
+            lossDelay=38;clear();
         }
     }
     void prop(Prop[] pool,int k,float x,float y,float z){
@@ -196,7 +231,7 @@ final class Gulf {
             if(pool==traps){
                 if(k==RAMP){
                     arc(h);
-                    if(tick>=1500&&tick<3090&&boss==null){
+                    if(route==0&&tick>=1500&&tick<3090&&boss==null){
                         prop(traps,GAP,x+199,y,0);tell("BRIDGE OUT   /   FOLLOW THE COINS OR CHANGE LANE");
                     }
                 }else if(k!=OIL&&k!=GAP)sound(WARN);
@@ -222,33 +257,33 @@ final class Gulf {
     }
     private void schedule(){
         int n=lanes.length,party=team.length;
-        if(tick==1||tick%(DURATION/4)==0&&tick<DURATION){section=tick/(DURATION/4);tell(AREAS[section]);}
-        if(tick==DURATION){
+        if(tick==1||tick%(duration/4)==0&&tick<duration){section=tick/(duration/4);tell(ZONES[route][section]);}
+        if(tick==duration){
             for(Bot b:bots)b.hp=0;
             for(Shot s:shots)s.power=0;
             for(Prop h:traps)h.hp=0;
             for(Prop h:items)h.hp=0;
             shotLimit=0;spawn(BOSS,1,1420);encounter.bankRelics=encounter.relics;checkpoint=new Save(this);return;
         }
-        if(tick>DURATION)return;
+        if(tick>duration)return;
         if(tick==40){spawn(0,1,1250);prop(items,GEAR,1120,lanes[1],0);}
-        if(tick>=175&&tick<DURATION-350&&tick>=nextWave){
-            int interval=134-10*(party-1),i=(tick-175)/interval,row=(i*5+i/3)%n,k=CYCLE[i%CYCLE.length];
+        if(tick>=175&&tick<duration-350&&tick>=nextWave){
+            int interval=134-10*(party-1),i=(tick-175)/interval,row=(i*5+i/3+route)%n,k=CYCLE[(i+3*route)%CYCLE.length];
             spawn(k,row,1420);
             if(party>1&&i%3==1||section>=2&&i%6==2)spawn((k+1)%3,(row+1)%n,1540);
             if(party==4&&i%4==2)spawn(0,(row+2)%n,1620);
             if(i%9==5){spawn(1,(row+1)%n,-145);sound(WARN);}nextWave=tick+interval;
         }
-        if(tick>=164&&tick<DURATION-300&&tick>=nextGate){
-            int i=gate++,row=i==1?1:(1+i*2+i/2)%n,y=lanes[row],k=GATES[i%GATES.length];
+        if(tick>=164&&tick<duration-300&&tick>=nextGate){
+            int i=gate++,row=i==1?1:(1+i*2+i/2)%n,y=lanes[row],k=HAZARDS[route][i%HAZARDS[route].length];
             prop(traps,k,1410,y,0);
             if(k==RAMP){
-                if(i==1)tell("FOLLOW THE COINS   /   AUTO JUMP");
-                else if(tick<1500||tick>=3090)prop(traps,BARREL,1490,lanes[(row+1)%n],0);
+                if(i==1)tell(route==0?"FOLLOW THE COINS   /   AUTO JUMP":route==1?"SURF THE CREST   /   FOLLOW THE GOLD":"CATCH THE UPDRAFT   /   FOLLOW THE GOLD");
+                else if(route==0&&(tick<1500||tick>=3090))prop(traps,BARREL,1490,lanes[(row+1)%n],0);
             }else if(i%3==2)prop(items,SHIELD,1470,lanes[(row+1)%n],0);
             nextGate=tick+215-section*10;
         }
-        if(tick>=295&&tick<DURATION-92&&tick>=nextDrop){
+        if(tick>=295&&tick<duration-92&&tick>=nextDrop){
             int i=drops++,row=(2*i+1+i/2)%n;
             int k=i%2==0?GEAR:i%4==1?RAPID+i/4%5:HEAL[i/4%3];
             prop(items,k,1440,lanes[row],0);
@@ -292,6 +327,7 @@ final class Gulf {
         p.jump=48;p.lock=54;sound(JUMP);
     }
     private void drive(Driver p){
+        p.recoil*=.64f;
         if(p.hp==0){
             for(Driver ally:team)if(ally.hp>0&&abs(ally.y-p.y)<50&&p.revive>4){
                 p.revive-=3;if(p.revive<=4)ally.rescues++;break;
@@ -323,15 +359,25 @@ final class Gulf {
             }
         }
         float surface=scroll+p.x;
+        // Ease only along the travel axis after release. Never turn or redirect a shot.
+        if(p.fire&&!p.drag&&abs(p.stick)<.06f&&p.jump==0&&p.z==0&&abs(p.vy)<1.4f){
+            float delta=21;
+            for(Bot b:bots)if(b.hp>0&&b.x>p.x+95&&b.x<1280&&abs(b.y-p.y)<abs(delta))delta=b.y-p.y;
+            if(abs(delta)<21)p.y+=Fight.clamp(delta,-1.25f,1.25f);
+        }
         p.bounce=p.jump>0||p.angle!=0?0:p.land>0?(float)sin(p.land*PI/8)*5:
             (float)sin(surface*.043+p.seat)*(section==2?.41f:section==1?1.06f:.8f)
             +(section==1?(float)(exp(-(surface%226)/49)*sin(surface%226*.086)*3.5):0);
+        if(route!=0&&p.jump==0&&p.angle==0){
+            p.bounce=(route==1?4:6)*(float)sin(.072*tick+p.seat);
+            p.angle=(route==1?.018f:-.01f)*(route==1?(float)cos(.072*tick+p.seat):p.vy);
+        }
         float goal=team.length==1?191:144+p.seat%2*164;
         for(int i=0;i<p.seat;i++){
             Driver q=team[i];float gap=abs(q.y-p.y);
             if(q.hp>0&&gap<89)goal=max(goal,q.x+(team.length>2?181:232)*Fight.clamp((89-gap)/35,0,1));
         }
-        p.x+=Fight.clamp(goal-p.x,-12,12);
+        p.x+=Fight.clamp(goal-p.recoil-p.x,-12,12);
         if(p.flash>0)p.flash--;
         if(p.flash2>0)p.flash2--;
         if(p.pending>0&&--p.delay==0){launch(p,false);p.delay=2;p.pending--;}
@@ -349,26 +395,28 @@ final class Gulf {
         throw new IllegalStateException("shot budget");
     }
     private void fire(Driver p){
-        int id=p.id,k=p.weapon;
-        p.tap=false;p.round++;
-        int count=k==TRIPLE?3:id==1||level>=3?2:1;
+        int id=p.model,k=p.weapon;
+        p.tap=false;p.round++;p.recoil=p.id==0?6:p.id==3?2:4;
+        boolean twin=id==1||id==9;
+        int count=k==TRIPLE||id==10?3:twin||level>=3&&id!=5&&id!=8?2:1;
         p.charged=id==3&&p.round%4==0;
-        p.barrel=0;p.kind=k;p.penetrate=k==PLASMA||id==0||level==4||k==LASER;
+        p.barrel=0;p.kind=k;p.penetrate=k==PLASMA||id==0||id==5||id==9||level==4||k==LASER;
         p.damage=DAMAGE[id]*(1+(level-1)*.22f)*(burst>0?1.5f:1)*(k==MEGA?2.3f:k==ROCKET?1.85f:1);
         if(p.charged)p.damage*=1.7f;
-        if(count==2&&id!=1)p.damage*=.68f;
-        if(count==3)p.damage*=.82f;
+        if(count==2&&!twin)p.damage*=.68f;
+        if(count==3&&id!=10)p.damage*=.82f;
         if(k==LASER){p.damage=8+2*level;p.beamLife=6;}
         if(k==PLASMA)p.damage*=1.32f;
         if(k==BOLT)p.damage*=1.21f;
-        p.pending=count-(id==1?2:1);p.delay=2;
+        p.pending=count-(twin?2:1);p.delay=2;
         p.cool=max(p.pending*2+1,k==LASER?4:max(2,round(RATE[id]*(k==RAPID?.49f:1)*(burst>0?.7f:1))));
         launch(p,false);
-        if(id==1)launch(p,true);
-        sound(k==LASER?BEAM:GUN+4*p.seat+id);
+        if(twin)launch(p,true);
+        sound(k==LASER?BEAM:GUN+4*p.seat+p.id);
     }
     private void launch(Driver p,boolean second){
-        Shot s=allocate(p.seat,p.muzzleX(second),p.muzzleY(second),p.kind==LASER?52:SPEED[p.id],0,p.damage);
+        if(p.model==7){p.port=(p.round-1+p.barrel)%3;if(p.kind!=TRIPLE)p.barrel++;}
+        Shot s=allocate(p.seat,p.muzzleX(second),p.muzzleY(second),p.kind==LASER?52:SPEED[p.model],0,p.damage);
         if(p.kind==TRIPLE)s.offset=(p.barrel++-1)*29;
         s.air=p.jump>0&&p.z>38;s.ramp=s.air&&p.ramp!=0;s.kind=p.kind;s.pierce=p.penetrate;s.charged=p.charged;
         if(second)p.flash2=3;else p.flash=3;
@@ -377,9 +425,15 @@ final class Gulf {
         killer.kills++;
         kills++;best=max(best,++streak);
         score+=(b==boss?2000:130+b.k*40)+min(streak,10)*12;
-        fx(b.x,b.cy,b==boss?235:138,true);sound(BLAST);
+        if(b!=boss){
+            fx(b.x,b.cy,151,true);sound(BLAST);
+            if(b.k==2)fx(b.x+38,b.cy+21,105,true);
+        }
         if(b==boss){
-            finisher=killer.seat;finish=1;clear();sound(FINISH);
+            finisher=killer.seat;finish=1;clear();beam=arc=volley=hintTime=0;
+            b.tell=0;b.hit=0;
+            encounter.breakup.start(encounter.district,b.x,b.cy,rail*(route==0?2.55f:3.1f),rail*1.93f,null);
+            for(Prop item:items)item.hp=0;
             for(int i=0;i<shotLimit;i++)shots[i].power=0;
             shotLimit=0;
             for(Prop h:traps)h.hp=0;
@@ -402,18 +456,33 @@ final class Gulf {
             tell(duo==0?"TEAM OVERDRIVE":Fight.pairName(duo));
         }
     }
+    // The sight line and projectile use the same muzzle, including rear
+    // attackers and the two alternating barrels on the ship and fortress.
+    float barrelX(Bot b){
+        if(route==0)return b==boss&&b.phase==0?gunX(b,b.leftGun>0&&b.count%2==0):b.x-38;
+        float reach=b==boss?(route==1?1.37f:1.28f):route==1?(b.k==0?.72f:.69f):(b.k==0?.84f:.43f);
+        return b.x+rail*(b.rear?reach:-reach);
+    }
+    float barrelY(Bot b){
+        if(route==0)return b==boss&&b.phase==0?b.y-rail*1.4f:b.cy;
+        if(b==boss){
+            boolean upper=b.leftGun>0&&b.count%2==0;
+            return b.y-rail*(route==1?(upper?1.46f:1.04f):(upper?.98f:.55f));
+        }
+        return b.cy+rail*(route==1?(b.k==0?-.07f:0):(b.k==0?.23f:.14f));
+    }
     private void attack(Bot b){
         boolean big=b==boss;
         if(b.tell>0){
             if(--b.tell>0)return;
             if(b.pattern==3){
-                beam=16;beamY=b.ty-47;sound(BEAM);
+                beam=16;beamY=b.ty-(route==0?47:rail);sound(BEAM);
                 for(Driver q:team)if(q.hp>0&&abs(q.y-b.ty)<45&&q.z<46)hurt(q,16);
             }else if(b.pattern==1)prop(traps,MINE,max(960,b.x),b.ty,0);
             else if(b.pattern==2)b.ram=true;
             else{
-                float ox=b.x-38,oy=b.cy;
-                if(big&&b.phase==0){ox=gunX(b,b.leftGun>0&&b.count%2==0);oy=b.y-rail*1.4f;}
+                float ox=barrelX(b),oy=barrelY(b);
+                b.shotTick=tick;b.firedX=ox;b.firedY=oy;
                 if(big&&b.phase==1)prop(traps,MINE,b.x,lanes[(b.row+2)%lanes.length],0);
                 double angle=atan2(b.tc-oy,b.tx-ox);
                 int spread=big&&b.phase>0?1:0;
@@ -431,10 +500,12 @@ final class Gulf {
         if(living==0)return;
         int target=(b.id+b.count)%living;
         for(Driver p:team)if(p.hp>0&&target--==0){
-            b.tx=p.x;b.ty=p.y;b.tc=p.y-rail*.52f;break;
+            b.tx=p.x;b.ty=p.y;b.tc=p.y-rail*(route==0?.52f:1);break;
         }
         b.pattern=big?(b.phase==1&&b.count%2==1?1:b.phase==2&&b.count%2==1?3:0):b.k==2?1:b.k==0&&b.id%2==1?2:0;
         if(b.pattern==2)b.ty=b.y;
+        if(big&&route==2&&b.phase==1)b.pattern=b.count%3==2?0:3;
+        if(big&&route==1&&b.phase==1&&b.count%3==1)prop(traps,MINE,b.x+160,lanes[(b.row+1)%lanes.length],0);
         b.tell=big?(b.phase==1?43:66-b.phase*4):55;
         if(big)sound(CHARGE);
     }
@@ -446,12 +517,15 @@ final class Gulf {
             int phase=b.rightGun>0?0:b.hp<=b.max*.33f?2:1;
             if(b.phase!=phase){
                 b.phase=phase;b.tell=b.count=0;b.wait=phase==1?1:62;fx(b.x,b.cy,118,true);sound(ALERT);
-                tell(phase==1?"EVADE MISSILES AND MINES":"JUMP AND FIRE AT THE ROOF CORE");
+                tell(phase==1?(route==2?"DODGE THE SWEEP   /   BREAK THE SHIELD":"EVADE MISSILES AND MINES"):
+                    route==2?"CLIMB AND FIRE AT THE POWER CELL":route==1?"RIDE THE WAVE AND FIRE":"JUMP AND FIRE AT THE ROOF CORE");
                 if(phase==2){for(Prop h:traps)h.hp=0;b.nextRamp=b.age;}
             }
-            b.x=max(1037,b.x-3.9f);
+            float anchor=route==0?1037:1000+(float)sin(b.age*.023)*49;
+            b.x+=Fight.clamp(anchor-b.x,-3.9f,3.9f);
             if(b.tell==0){
-                b.row=phase==2?1:(1+b.age/164)%lanes.length;
+                int cycle=b.age/(route==1?186:route==2?135:164);
+                b.row=phase==2?1:route==2?abs(cycle%(lanes.length*2-2)-(lanes.length-1)):(1+cycle)%lanes.length;
                 b.y+=Fight.clamp(lanes[b.row]-b.y,-2.6f,2.6f);
             }
             if(phase==2&&b.age>=b.nextRamp){
@@ -505,7 +579,9 @@ final class Gulf {
             if(s.duo==5){if(b.chill>0)b.hp=max(0,b.hp-32);b.chill=38;}
             if(s.duo==6)b.freeze=35;
         }
-        if(team[s.owner].id==2&&b!=boss)b.chill=65;
+        if(team[s.owner].id==2&&b!=boss){
+            if(route==1)b.freeze=35;else b.chill=route==2?28:65;
+        }
         fx(s.x,s.y,s.kind==ROCKET?100:s.charged?80:47,false);
         if(b.hp==0){
             if(s.air&&b!=boss){team[s.owner].airKills++;score+=180;tell("AIR STRIKE   +180");sound(NEAR);}
@@ -513,11 +589,12 @@ final class Gulf {
         }else sound(HIT);
     }
     private void flight(Shot s){
-        if(s.owner>=0&&s.age++==0)return;
+        if((s.owner>=0||route!=0)&&s.age++==0)return;
+        if(s.owner>=0&&team[s.owner].model==8&&s.vx<37)s.vx+=1.75f;
         s.x+=s.vx;s.y+=s.vy;if(s.age==2)s.y+=s.offset;
         if(s.x< -60||s.x>1450||s.y<=0||s.y>=760){s.power=0;return;}
         if(s.owner<0){
-            for(Driver p:team)if(p.hp>0&&abs(s.x-p.x)<69&&abs(s.y-p.y+p.z+rail*.52f)<47){
+            for(Driver p:team)if(p.hp>0&&abs(s.x-p.x)<69&&abs(s.y-p.y+p.z+rail*(route==0?.52f:1))<47){
                 hurt(p,(int)s.power);s.power=0;return;
             }
             return;
@@ -535,9 +612,10 @@ final class Gulf {
                 (b==boss?!contact(s,b):abs(s.x-b.x)>49||abs(s.y-b.cy)>44))continue;
             impact(s,b);
             if(finish>0)return;
-            if(s.kind==ROCKET||s.kind==BOLT){
+            int gun=team[s.owner].model;
+            if(s.kind==ROCKET||s.kind==BOLT||gun==4||gun==8){
                 float power=s.power;s.power*=.52f;
-                for(Bot q:bots)if(q!=boss&&q.hp>0&&(s.hits&(1L<<(q.id&63)))==0&&hypot(b.x-q.x,b.cy-q.cy)<(s.kind==BOLT?238:133)){
+                for(Bot q:bots)if(q!=boss&&q.hp>0&&(s.hits&(1L<<(q.id&63)))==0&&hypot(b.x-q.x,b.cy-q.cy)<(s.kind==BOLT?238:gun==4?154:gun==8?98:133)){
                     if(s.kind==BOLT){arc=10;zx=b.x;zy=b.cy;tx=q.x;ty=q.cy;}
                     impact(s,q);if(finish>0)return;
                 }
@@ -593,11 +671,35 @@ final class Gulf {
     }
     void step(){
         if(won||lost)return;
-        for(Flash f:effects)if(f.age<19)f.age++;
+        for(Flash f:effects)if(f.age<(f.blast?29:19))f.age++;
+        if(lossDelay>0){
+            if(lossDelay==30)for(Driver d:team)if(d.hp==0&&d.revive==390)fx(d.x,d.y-d.z-rail*.74f,224,true);
+            if(--lossDelay==0)lost=true;
+            return;
+        }
         if(finish>0){
-            scroll+=6;
-            if(finish<51&&finish%8==0)fx(boss.x+(float)cos(finish)*112,boss.cy+(float)sin(finish)*57,168,true);
-            if(finish>95)for(Driver p:team)if(p.hp>0)p.x+=min(32,(finish-95)*.66f);
+            encounter.breakup.advance();
+            scroll+=route==0?3:1;
+            // Combat is over, but a winning jump still has to land.
+            for(Driver d:team)if(d.hp>0){
+                d.vy*=.83f;
+                d.hurt=max(0,d.hurt-1);d.inv=max(0,d.inv-1);
+                d.beamLife=d.flash=d.flash2=0;
+                if(d.jump>0){
+                    --d.jump;
+                    float u=d.jump/48f;
+                    d.z=height(48-d.jump,d.startHeight);
+                    d.angle=d.launchAngle*u*u*u*u+.106f*(float)sin(u*2*PI);
+                    if(d.jump==0){d.z=0;d.angle=0;d.land=8;}
+                }else{
+                    d.z=max(0,d.z-6);d.angle*=.85f;
+                    d.bounce=d.land>0?5*(float)sin(d.land*PI/8):
+                        (route==0?1.4f:4)*(float)sin((tick+finish)*.086+d.seat);
+                    if(d.land>0)d.land--;
+                }
+            }
+
+            if(finish>116)for(Driver p:team)if(p.hp>0)p.x+=min(32,(finish-116)*.66f);
             if(++finish>164)won=true;
             return;
         }
@@ -614,10 +716,10 @@ final class Gulf {
             }
             if(++volley>38)volley=0;
         }
-        road();if(lost)return;
-        for(Bot b:bots)if(b.hp>0){advance(b);if(lost)return;}
+        road();if(lost||lossDelay>0)return;
+        for(Bot b:bots)if(b.hp>0){advance(b);if(lost||lossDelay>0)return;}
         for(int i=0;i<shotLimit;i++)if(shots[i].power>0){
-            flight(shots[i]);if(lost||finish>0)return;
+            flight(shots[i]);if(lost||lossDelay>0||finish>0)return;
         }
         while(shotLimit>0&&shots[shotLimit-1].power==0)shotLimit--;
     }

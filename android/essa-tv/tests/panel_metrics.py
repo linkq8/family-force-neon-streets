@@ -131,12 +131,19 @@ def analyze(folder):
         players = int(log.split(" players=")[1].split()[0])
         palace = any(row["wave"] == 6 for row in rows)
         expected = f"RESULT won=true mask=127 defeats={26 + (players-1)*6}" if palace else "RESULT won=true mask=15 defeats=8"
-        road = "GULF RUN" in log
+        road = "VEHICLE " in log or "GULF RUN" in log
+        song = 6 if palace else 1
+        if "ROUTE " in log:
+            route = log.split("ROUTE ")[1].split()[0]
+            song = {"MARKET":1, "SUNDAE":6, "TRANSIT":2, "RELAY":2, "HARBOR":3, "PALACE":4, "GULF":8, "OCEAN":12, "SKY":13}[route]
+            if route in ("TRANSIT","RELAY","HARBOR","PALACE"):
+                expected = "RESULT won=true mask=15 defeats=6"
+        vehicle_track = 12 if "OCEAN RUSH" in log else 13 if "SKY STRIKE" in log else 8
         if road:
             expected = "RESULT won=true mask=15 defeats="
         tracks = {r["current_track"] for r in audio}
         ok = (ok and hits > 0 and max(deltas) < 100 and drift < 100
-              and expected in log and ({8, 9} if road else {6, 7} if palace else {1, 5}) <= tracks)
+              and expected in log and ({vehicle_track, 9} if road else {song, 7 if palace else 5}) <= tracks)
     proof = folder / "visibility.txt"
     summary["visible"] = proof.exists() and "CONFIRMED FFMarketPanel" in proof.read_text()
     summary["passed"] = bool(ok and summary["visible"] and "PASS callbacks" in log)

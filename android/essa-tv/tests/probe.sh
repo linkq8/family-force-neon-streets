@@ -50,7 +50,7 @@ if [[ "${1:-}" == market ]]; then
 fi
 tv shell CLASSPATH=/data/local/tmp/ff-probe.dex app_process / com.familyforce.essa.tv.RenderProbe "$@"
 if [[ "${1:-}" == touch ]];then
-    for im in layout cover inner compact gulf-cover gulf-inner gulf gulf-select road-458 road-2460 road-4210 road-6820;do tv pull "/data/local/tmp/ff-touch-$im.png" "$out"/;done
+    for im in $(tv shell 'ls /data/local/tmp/ff-touch-*.png' | tr -d '\r');do tv pull "$im" "$out"/;done
 elif [[ $# == 1 && "$1" != gallery ]];then
 for im in home roster team play;do tv pull "/data/local/tmp/ff-$im.png" "$out"/; done
 fi

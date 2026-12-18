@@ -57,12 +57,12 @@ public class MixTest {
         MixBus.OutputWindow window=new MixBus.OutputWindow();
         int size=window.adjust(1440,2000,true);
         check(size==1920,"one block of recovery");
-        for(int i=0;i<3;i++)check(window.adjust(size,2000,false)==size,"recovery hold");
+        for(int i=0;i<9;i++)check(window.adjust(size,2000,false)==size,"recovery hold");
         size=window.adjust(size,2000,true);
         check(size==2000,"capacity and timer reset");
-        for(int i=1;i<=16;i++){
+        for(int i=1;i<=40;i++){
             size=window.adjust(size,2000,false);
-            check(size==Math.max(1440,2000-240*(i/4)),"gradual latency recovery");
+            check(size==Math.max(1440,2000-240*(i/10)),"gradual latency recovery");
         }
         check(window.adjust(960,960,false)==960,"small device buffer");
         System.out.println("PASS bounded output recovery and gradual return to 30 ms");
@@ -123,6 +123,6 @@ public class MixTest {
             check(bus.cueFrame-first==36*MixBus.FRAMES,"continuous output cursor");
         }
         System.out.println("PASS continuous boss-to-result transition and cue clock");
-        System.out.println("PASS 18 effects, 12 loops, stereo pan, rapid cues, stop/restart");
+        System.out.println("PASS 18 effects, 14 loops, stereo pan, rapid cues, stop/restart");
     }
 }

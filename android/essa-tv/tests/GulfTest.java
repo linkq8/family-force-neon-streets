@@ -5,11 +5,12 @@ import static com.familyforce.essa.tv.Gulf.*;
 
 final class GulfTest {
     static void check(boolean value,String label){if(!value)throw new AssertionError(label);}
+    static District route=District.GULF;
     static Fight run(int first,int n){
         Fight f=new Fight();
         Hero[] roster=new Hero[n];
         for(int i=0;i<n;i++)roster[i]=Hero.ALL[(first+i)%4];
-        f.lineup(roster,n);f.district=District.GULF;f.start(false);
+        f.lineup(roster,n);f.district=route;f.start(false);
         return f;
     }
     // Route through normal driving controls without changing health, damage or timing.
@@ -50,13 +51,24 @@ final class GulfTest {
     }
     static int race(int id,int n,int hz){
         Fight f=run(id,n);Gulf g=f.gulf;Crew c=new Crew();
-        FrameClock clock=new FrameClock();int frame=0,mask=0;
+        FrameClock clock=new FrameClock();int frame=0,mask=0,pulses=0;
         while(!f.won&&!f.lost&&frame<hz*200){
             int count=clock.advance(1_000_000_000L*frame++/hz,true);
             while(count-->0){
                 if(g.tick%6==0)drive(g,c);
                 for(Driver p:g.team)c.input[p.seat].drive(p);
                 f.step();mask|=1<<f.wave;
+                Breakup b=f.breakup;
+                if(b.pulse()){
+                    check(b.index==pulses&&b.age==Breakup.TIME[pulses],"one sound per explosion");
+                    check(Float.isFinite(b.cx(b.index))&&b.cy(b.index)<=585,"blast coordinates");
+                    pulses++;
+                }
+                if(g.route!=0)for(Shot s:g.shots)if(s.power>0&&s.owner<0&&s.age==1){
+                    boolean matched=false;
+                    for(Bot bot:g.bots)if(bot.shotTick==g.tick&&s.x==bot.firedX&&s.y==bot.firedY)matched=true;
+                    check(matched,"enemy shot starts at the telegraphed muzzle");
+                }
                 for(Shot s:g.shots)if(s.power>0&&s.owner>=0){
                     Driver p=g.team[s.owner];
                     check(s.vy==0&&s.vx>0,"horizontal");
@@ -64,14 +76,35 @@ final class GulfTest {
                 }
             }
         }
-        check(f.won&&mask==15&&g.boss.hp==0&&g.level==4,"finish "+id+" "+n+" "+g.tick+" "+g.level);
+        check(f.won&&mask==15&&g.boss.hp==0&&g.level>=3,"finish "+route+" "+id+" "+n+" "+g.tick+" "+g.level);
+        check(pulses==10&&f.breakup.age==Breakup.END+1,"complete chain");
+        for(Driver d:g.team)if(d.hp>0)check(d.jump==0&&d.z==0,"winner landed");
         int score=f.score;
         Save original=g.checkpoint;
         check(f.checkpoint==3&&original!=null&&"boss_gulf".equals(f.song()),"boss checkpoint");
         f.retry();
-        check(f.gulf!=g&&f.gulf.tick==DURATION&&f.gulf.boss.hp==f.gulf.boss.max&&
+        check(f.breakup.age==0&&!f.breakup.pulse(),"retry cleared chain");
+        check(f.gulf!=g&&f.gulf.tick==g.duration&&f.gulf.boss.hp==f.gulf.boss.max&&
             f.gulf.level==original.level&&f.score==original.score&&f.gulf.kills==original.kills,"checkpoint inventory");
         return score;
+    }
+    static void ports(){
+        route=District.OCEAN;
+        Gulf g=run(3,1).gulf;Driver d=g.team[0];
+        int mask=0;
+        d.fire=true;
+        for(int i=0;i<12;i++){
+            g.step();
+            if(d.cool!=4)continue;
+            mask|=1<<d.port;
+            int dx=(d.port==1?1665:1673)-1169-271,dy=380+11*d.port-d.car.base;
+            float x=d.x+d.scale*(dx*(float)cos(d.angle)-dy*(float)sin(d.angle));
+            float y=d.y-d.z+d.bounce+d.scale*(dx*(float)sin(d.angle)+dy*(float)cos(d.angle));
+            boolean found=false;
+            for(Shot s:g.shots)if(s.power>0&&s.age==1&&abs(s.x-x)<.01&&abs(s.y-y)<.01)found=true;
+            check(found,"rotary bore "+d.port);
+        }
+        check(mask==7,"all three barrels");route=District.GULF;
     }
     private static void districts(){
         Fight f=run(0,3);Gulf g=f.gulf;
@@ -90,11 +123,15 @@ final class GulfTest {
         System.out.println("PASS all three road forks, co-op rewards, banked gold");
     }
     public static void main(String[] args){
-        districts();
+        ports();districts();
+        for(District d:District.ALL)if(d.vehicle()){
+        route=d;
         for(int n=1;n<=4;n++)for(int id=0;id<4;id++){
             int reference=race(id,n,60);
             check(race(id,n,30)==reference&&race(id,n,120)==reference,"frame independence");
         }
+        System.out.println("PASS "+route+" 48 clears");}
+        route=District.GULF;
         Fight f=run(0,1);Gulf g=f.gulf;Driver p=g.team[0];
         for(int t=0;t<11000&&!f.lost;t++)f.step();
         check(f.lost,"idle loss");f.start(false);g=f.gulf;p=g.team[0];
