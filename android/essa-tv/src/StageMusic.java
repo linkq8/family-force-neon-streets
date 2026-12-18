@@ -1,6 +1,10 @@
 package com.familyforce.essa.tv;
 
 import android.content.res.AssetManager;
+import android.content.res.AssetFileDescriptor;
+import java.io.FileInputStream;
+import java.nio.MappedByteBuffer;
+import java.nio.channels.FileChannel;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
@@ -19,6 +23,8 @@ final class StageMusic implements Runnable {
     private final AssetManager assets;
     private final String[] clips;
     private final MixBus bus;
+    void accent(int ms){bus.accent(ms);}
+    void call(int id){bus.call(clips.length-4+id);}
     void intensity(float intensity){bus.intensity=intensity;}
     private final Thread worker;
     private volatile boolean closing;
@@ -50,6 +56,21 @@ final class StageMusic implements Runnable {
             return ByteBuffer.wrap(data,offset,bytes-offset).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
         }
     }
+    // PCM entries are stored uncompressed. Keep their pages reclaimable
+    // instead of permanently copying the entire soundtrack onto the Java heap.
+    private ShortBuffer score(String name)throws IOException{
+        try(AssetFileDescriptor fd=assets.openFd(name);
+            FileInputStream input=new FileInputStream(fd.getFileDescriptor())){
+            long bytes=fd.getLength();
+            if(bytes<4||(bytes&1)!=0||bytes>Integer.MAX_VALUE)throw new IOException(name);
+            MappedByteBuffer pages=input.getChannel().map(FileChannel.MapMode.READ_ONLY,fd.getStartOffset(),bytes);
+            // Fault in once on the loading thread, before the first audio deadline.
+            return pages.load().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+        }catch(IOException|UnsupportedOperationException ex){
+            // Alternate asset providers can expose only compressed streams.
+            return read(name,0);
+        }
+    }
     void select(String name){
         prepare();
         if(name.equals(requested))return;
@@ -59,9 +80,6 @@ final class StageMusic implements Runnable {
     void play(int id,float l,float r,float pitch){
         prepare();bus.trigger(id,l,r,pitch);LockSupport.unpark(worker);
         if(Log.isLoggable("ArcadeMix",Log.DEBUG))Log.d("ArcadeMix",clips[id]+" "+l+" "+r+" "+pitch);
-    }
-    void finish(int id,float gain){
-        prepare();requested=null;bus.finish(id,gain);LockSupport.unpark(worker);
     }
     void stop(){
         if(requested!=null&&Log.isLoggable("ArcadeMix",Log.DEBUG))Log.d("ArcadeMix","music stop");
@@ -80,7 +98,7 @@ final class StageMusic implements Runnable {
         // Reserve capacity for slow devices but don't queue that entire capacity
         // ahead of new hits. The audio service enforces the route's minimum.
         if(output.getState()==AudioTrack.STATE_INITIALIZED)
-            output.setBufferSizeInFrames(MixBus.OutputWindow.TARGET);
+            output.setBufferSizeInFrames(MixBus.OutputWindow.TARGET+MixBus.FRAMES/2);
         return output;
     }
     @Override public void run(){
@@ -89,10 +107,14 @@ final class StageMusic implements Runnable {
                 ShortBuffer b=read(clips[i]+".wav",44);
                 bus.clips[i]=new short[b.remaining()];b.get(bus.clips[i]);
             }
-            bus.stems[0]=read("Sundae/pulse.pcm",0);
-            bus.stems[1]=read("Sundae/duet.pcm",0);
-            for(int i=0;i<MixBus.SONGS.length&&!closing;i++)
-                bus.songs[i]=read(MixBus.SONGS[i]+".pcm",0);
+            for(int i=0;i<MixBus.SONGS.length&&!closing;i++){
+                String file=MixBus.SONGS[i]+".pcm";
+                bus.songs[i]=score(file);
+                if(MixBus.layered(i)){
+                    bus.stems[i]=score("Score/"+file);
+                    if(bus.stems[i].limit()*2!=bus.songs[i].limit())throw new IOException("Stem length "+file);
+                }
+            }
         }catch(IOException ex){Log.e("EssaTV","Missing audio data",ex);return;}
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
         short[] block=new short[MixBus.FRAMES*2];
@@ -130,7 +152,7 @@ final class StageMusic implements Runnable {
                             long now=android.os.SystemClock.elapsedRealtime();
                             if(stalled==0)stalled=now;
                             else if(now-stalled>1000)throw new IllegalStateException("output stalled");
-                            LockSupport.parkNanos(3_000_000L);
+                            LockSupport.parkNanos(1_500_000L);
                         }else{
                             stalled=0;pos+=n;
                         }

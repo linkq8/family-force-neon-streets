@@ -44,9 +44,28 @@ final class Crew {
     }
     static final class Input {
         boolean up,down,left,right,guard,l2,r2;
+        int firing;
+        boolean shot,hop;
+        void roadTrigger(float value){
+            if(value>.65f&&!r2){r2=true;shot=true;}
+            if(value<.24f)r2=false;
+        }
+        void roadKey(Fight f,int k,boolean pressed){
+            int action=Pad.action(k);
+            if(k==KEYCODE_BUTTON_X||k==KEYCODE_SHIFT_LEFT||k==KEYCODE_SHIFT_RIGHT||action==Fight.DASH||action==Fight.BURST){
+                if(pressed)hop=true;
+            }else if(action!=0){
+                int bit=1<<action;
+                if(pressed){firing|=bit;shot=true;}else firing&=~bit;
+            }else key(f,k,pressed);
+        }
+        void drive(Gulf.Driver p){
+            p.drag=false;p.stick=up||down?(down?1:0)-(up?1:0):y;
+            p.fire=firing!=0||r2;p.tap|=shot;p.jumpRequest|=hop;shot=hop=false;
+        }
         float x,y;
         int latch;
-        void clear(){up=down=left=right=guard=l2=r2=false;x=y=0;latch=0;}
+        void clear(){firing=0;shot=hop=false;up=down=left=right=guard=l2=r2=false;x=y=0;latch=0;}
         void apply(Fight f){
             float mx=left||right?(right?1:0)-(left?1:0):x;
             float my=up||down?(down?1:0)-(up?1:0):y;

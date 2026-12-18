@@ -13,6 +13,7 @@ final class SundaeArt {
     private final Rect[] faces=new Rect[4];
     private final RectF frame=new RectF(),page=new RectF(0,0,2172,724);
     private final Path[] body=new Path[4];
+    private final Paint signal=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Joint[][] joints=new Joint[4][];
     private final Paint floor=new Paint();
     private static final int[][][] FALLS={
@@ -131,10 +132,25 @@ final class SundaeArt {
         c.rotate(lean);c.translate(-CX[i],-BASE[i]);
         ink.setAlpha(alpha);
         Bitmap b=robots[i];
-        if(alpha<50||e.state==FALL||e.state==THROWN||life==0)c.drawBitmap(b,null,page,ink);
+        if(!e.split&&(alpha<50||e.state==FALL||e.state==THROWN||life==0))c.drawBitmap(b,null,page,ink);
         else{
             c.save();c.clipPath(body[i]);c.drawBitmap(b,null,page,ink);c.restore();
+            if(e.boss&&e.state==WINDUP){
+                int x=e.frostHead()?1215:974;
+                signal.setColor(e.frostHead()?0x508efbff:0x52ffa6bb);
+                c.drawCircle(x,139,83+12*load,signal);
+                signal.setStyle(Paint.Style.STROKE);signal.setStrokeWidth(5);
+                signal.setColor(e.frostHead()?0xc7c0faff:0xbaffc2cb);
+                c.drawCircle(x,139,91+12*load,signal);signal.setStyle(Paint.Style.FILL);
+            }
             for(Joint j:joints[i]){
+                if(e.split&&"white".equals(j.id)){
+                    signal.setColor(0xff202139);signal.setAlpha(alpha);
+                    c.drawOval(j.x-55,j.y-21,j.x+55,j.y+15,signal);
+                    signal.setColor(0xffff9564);signal.setAlpha(alpha);
+                    for(int n=0;n<4;n++)c.drawCircle(j.x-32+n*21,j.y-(clock+n*11)%39,4,signal);
+                    continue;
+                }
                 float a=0,dx=0,dy=0;
                 switch(j.id){
                     case "left":a=6*step;dx=step*15;dy=-38*Math.max(0,step);break;

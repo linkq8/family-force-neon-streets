@@ -73,6 +73,7 @@ final class Sundae {
         int phase=e.boss?phase(e):1;
         int[] series=HEADS[phase-1];
         int kind=e.boss?series[e.casts%series.length]:e.type==CHERRY?RUSH:e.type==PALM?REACH:CHILL;
+        if(e.split)kind=e.casts%2==0?SHOCK:RUSH;
         int range=kind==FROST?650:kind==SHOCK?231:kind==RUSH?305:kind==REACH?248:kind==CHILL?157:305;
         float dx=target.x-e.x,d=Math.abs(dx),dy=target.y-e.y;
         e.face=dx>=0?1:-1;
@@ -85,8 +86,8 @@ final class Sundae {
         if(!occupied&&e.wait==0&&f.rest==0&&d<range&&Math.abs(dy)<(kind==SHOCK?80:32)){
             e.state=WINDUP;e.age=0;e.pattern=kind;e.casts++;
             e.launch=e.x;e.end=clamp(target.x-e.face*70,78,1202);
-            e.duet=phase>=2&&kind==FIST;
-            e.armored=e.boss;
+            e.duet=!e.split&&phase>=2&&(kind==FIST||kind==FROST);
+            e.armored=e.boss&&e.broken==0;
             e.wind=e.boss?50-(phase==3?13:phase==2?5:0)+(kind==SHOCK?9:0):kind==RUSH?38:kind==REACH?44:42;
             return;
         }

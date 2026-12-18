@@ -1,10 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.familyforce.essa.tv" android:versionName="2.3.1" android:versionCode="13">
+    package="com.familyforce.essa.tv" android:versionName="2.4.0" android:versionCode="14">
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
     <uses-feature android:name="android.hardware.touchscreen" android:required="false"/>
     <uses-feature android:name="android.hardware.gamepad" android:required="false"/>
     <uses-feature android:name="android.software.leanback" android:required="false"/>
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application android:label="Family Force • Heroes" android:appCategory="game" android:hardwareAccelerated="true"
         android:banner="@drawable/tv_banner" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
@@ -17,5 +19,12 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
         </activity>
+        <receiver android:name="com.familyforce.updates.InstallResultReceiver" android:exported="false" />
+        <activity android:name="com.familyforce.updates.UpdateActivity" android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <provider android:name="com.familyforce.updates.UpdateProvider"
+            android:authorities="com.familyforce.essa.tv.updates" android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

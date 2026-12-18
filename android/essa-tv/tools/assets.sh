@@ -45,15 +45,31 @@ done < Likeness/SHA256SUMS.txt
 python3 tools/soundbank.py "$out/assets"
 for fx in move confirm; do cmp "Soundtrack/$fx.wav" "$out/assets/$fx.wav"; done
 # Decode the approved loops once. No device codecs or track creation during play.
-for name in menu stage_market stage_transit stage_harbor stage_palace boss; do
-    ffmpeg -v error -nostdin -y -i "Soundtrack/$name.ogg" -ar 48000 -ac 2 -f s16le "$out/assets/$name.pcm"
+(cd Score && shasum -a 256 -c SHA256SUMS.txt)
+mkdir -p "$out/assets/Score"
+for pair in menu:menu stage_market:neon stage_transit:transit stage_harbor:harbor stage_palace:palace boss:warden stage_sundae:sugar boss_sundae:twin stage_gulf:gulf boss_gulf:convoy win:win loss:loss; do
+    file=${pair%:*}
+    song=${pair#*:}
+    ffmpeg -v error -nostdin -y -i "Score/$song.mp3" -ar 48000 -ac 2 -f s16le "$out/assets/$file.pcm"
+    if [[ -f "Score/${song}Heat.mp3" ]];then
+        ffmpeg -v error -nostdin -y -i "Score/${song}Heat.mp3" -ar 48000 -ac 1 -f s16le "$out/assets/Score/$file.pcm"
+    fi
 done
 (cd Sundae && shasum -a 256 -c SHA256SUMS.txt)
 mkdir -p "$out/assets/Sundae"
 ffmpeg -v error -nostdin -y -i Cinematic/opening.mp4 -vn -t 21 -ar 48000 -ac 2 -f s16le "$out/assets/Sundae/opening.pcm"
 cp Sundae/{rapids,throne,cherry,scoop,palm,twin}.png "$out/assets/Sundae/"
 cp Sundae/promenade.png "$out/assets/stage_sundae.png"
-ffmpeg -v error -nostdin -y -i Sundae/Sugar-Rush.mp3 -ar 48000 -ac 2 -f s16le "$out/assets/stage_sundae.pcm"
-ffmpeg -v error -nostdin -y -i Sundae/Twin-Reactor.mp3 -ar 48000 -ac 2 -f s16le "$out/assets/boss_sundae.pcm"
 
-python3 tools/reactor.py "$out/assets/Sundae"
+(cd Gulf && shasum -a 256 -c SHA256SUMS.txt)
+mkdir -p "$out/assets/Gulf"
+cp Gulf/{Essa,Adam,Shaikha,Sulaiman,convoy,ammo,kits,crate,roadside}.png Gulf/*.wav "$out/assets/Gulf/"
+cp Gulf/coast.png "$out/assets/stage_gulf.png"
+
+# Reviewed encore18 campaign only. Leave the harbour pilot out of release assets.
+(cd Districts && shasum -a 256 -c SHA256SUMS.txt)
+mkdir -p "$out/assets/Districts"
+cp Districts/night.png Districts/pad.png "$out/assets/Districts/"
+for i in 0 1 2 3;do
+    ffmpeg -nostdin -y -v error -i "Districts/call$i.mp3" -map_metadata -1 -ar 32000 -ac 1 -c:a pcm_s16le -fflags +bitexact "$out/assets/Districts/call$i.wav"
+done

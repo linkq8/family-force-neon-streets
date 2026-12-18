@@ -23,7 +23,36 @@ final class DisplayArt {
     private final String[] touchKeys={"LEFT STICK","PUNCH","KICK","JUMP","DASH","GUARD  •  HOLD","SPECIAL","PAUSE  Ⅱ"};
     private final String[] moves={"Move across lanes","Double punch","Kick / combo finish","Jump kick","Evade","Guard / timed parry","Neon Break","Pause / resume"};
     private Canvas c;
+    private StillFrame still;
+
+    // The simulation is paused for the stage card and boss reveal. Record the
+    // unchanged world once, leaving the card, actors on it and inputs live.
+    @android.annotation.TargetApi(29)
+    private final class StillFrame {
+        final RenderNode node=new RenderNode("Stage backdrop");
+        final int screen=a.screen;
+        final boolean touch=a.touch.visible;
+        StillFrame(){
+            // Reuse drawing commands only. A forced compositing layer allocates
+            // a full-screen render target on the first frame of every reveal.
+            node.setPosition(0,0,1280,720);
+        }
+        void paint(Canvas target){
+            if(!node.hasDisplayList()){
+                Canvas layer=node.beginRecording(1280,720);
+                try{
+                    drawWorld(layer,true);
+                }finally{
+                    node.endRecording();
+                    c=target;
+                }
+            }
+            target.drawRenderNode(node);
+        }
+    }
+
     void load(District district){
+        still=null;
         art.select(district,f.hero);
         for(int i=0;i<a.crew.size;i++){
             Hero h=a.crew.picks[i];art.warm(h);
@@ -77,12 +106,45 @@ final class DisplayArt {
         }
     }
     void draw(Canvas canvas){
+        boolean frozen=(a.screen==INTRO&&(f.enhanced()||f.gulf!=null))
+                ||(a.screen==GAME&&a.reveal>0);
+        if(frozen&&android.os.Build.VERSION.SDK_INT>=29&&canvas.isHardwareAccelerated()){
+            if(still==null||still.screen!=a.screen||still.touch!=a.touch.visible)still=new StillFrame();
+            c=canvas;
+            still.paint(canvas);
+            if(a.screen==INTRO)intro();else challenge();
+        }else{
+            still=null;
+            drawWorld(canvas,false);
+        }
+    }
+    private void drawWorld(Canvas canvas,boolean backdropOnly){
         c=canvas;
         int world=c.save();
         if(a.screen==GAME&&a.shake&&f.freeze>0)c.translate((f.clock%2==0?1:-1)*f.freeze,f.freeze*.5f);
         if(a.screen==HOME){home();c.restoreToCount(world);return;}
         if(a.screen==ROSTER){roster();c.restoreToCount(world);return;}
         boolean arena=a.screen==GAME||a.screen==INTRO||a.screen==PAUSE||a.screen==RESULT;
+        if(a.screen==INTRO&&f.sundae()){
+            // The palace briefing is a still location and a moving cast pose.
+            // Avoid first-frame joint masks, floor reflections and shadows of
+            // the whole team behind the opaque card, especially in four-player.
+            art.sundae.background(c,f,true);
+            c.restoreToCount(world);shadeBriefing();
+            if(!backdropOnly)intro();
+            return;
+        }
+        if(arena&&f.gulf!=null){
+            art.gulf.draw(c,f.gulf,a.shake&&!a.pacing.lighter,a.screen==GAME&&a.reveal==0,art,a.touch.visible);
+            c.restoreToCount(world);
+            if(a.screen==INTRO)shadeBriefing();
+            if(backdropOnly)return;
+            if(a.screen==INTRO)intro();
+            else if(a.screen==PAUSE)pause();
+            else if(a.screen==RESULT)results();
+            else if(a.reveal>0)challenge();
+            return;
+        }
         if(arena)dest.set(-16-f.scroll,-8,2192-f.scroll,728);
         else dest.set(-26,-17,1306,729);
         if(arena&&a.shake&&f.transition>35&&f.enhanced()){
@@ -97,8 +159,11 @@ final class DisplayArt {
             if(a.screen!=RESULT)scene();
             c.restoreToCount(world);
             gradient(top);gradient(bottom);
+            if(a.screen==GAME)hud();
+            else if(a.screen==INTRO&&f.enhanced())shadeBriefing();
+            if(backdropOnly)return;
             if(a.screen==INTRO)intro();
-            else if(a.screen==GAME)hud();
+            else if(a.screen==GAME){if(a.reveal>0)challenge();}
             else if(a.screen==PAUSE)pause();
             else results();
             return;
@@ -173,7 +238,7 @@ final class DisplayArt {
         teamStrip(1164,62,62);
         text("ARCADE   /   "+f.hero.name(),94,90,24,f.hero.color);
         text("CHOOSE STAGE",91,162,60,IVORY);
-        menu(82,230,475,79);
+        menu(82,PICK_TOP,475,PICK_PITCH);
         District district=District.ALL[a.choice];
         rect(603,168,590,382,GLASS);
         dest.set(613,178,1183,368);
@@ -186,7 +251,10 @@ final class DisplayArt {
             plate(75,642,178,65,GOLD);center("START  »",164,684,25,INK);
             plate(262,642,185,65,0xff292f46);center("BACK",353,684,24,IVORY);
         }else{hint(2,111,"START");hint(3,262,"BACK");}
-        if(district==District.MARKET){
+        if(district==District.GULF){
+            art.gulf.preview(c,f.hero.ordinal());
+            text("4 SECTORS    /    AUTO DRIVE    /    1 - 4 PLAYERS",619,592,22,IVORY);
+        }else if(district==District.MARKET){
             dest.set(1056,384,1164,492);
             art.marketBadge(c,2,dest);
             text("4 ENCOUNTERS    /    8 FOES",619,592,22,IVORY);
@@ -208,7 +276,18 @@ final class DisplayArt {
         badge(565,72,69,f.hero.color,-1,f.hero);
         boolean touch=a.touch.visible;
         text("SETTINGS",83,103,54,IVORY);text(touch?"TOUCH CONTROLS":"DUALSENSE   /   ANDROID TV",85,144,23,MINT);
-        for(int i=0;i<pad.length;i++){
+        boolean road=f.gulf!=null&&a.previous==PAUSE;
+        if(road){
+            text("GULF RUN    /    AUTO DRIVE",85,201,28,GOLD);
+            text(touch?"DRAG ON THE LEFT":"UP / DOWN   OR   LEFT STICK",85,262,22,MINT);
+            text("Line up your cannon with the robots.",85,292,23,IVORY);
+            text(touch?"HOLD THE RIGHT SIDE":"CROSS / R2   OR   SPACE",85,361,22,MINT);
+            text("Keep firing. Destroy crates and collect gears.",85,391,23,IVORY);
+            text(touch?"SWIPE UP ON THE RIGHT":"SQUARE / CIRCLE   OR   SHIFT",85,460,22,MINT);
+            text("Jump over barriers and mines.",85,490,23,IVORY);
+            text("Three gears upgrade every cannon.",85,557,23,GOLD);
+            text("Chain kills to trigger team overdrive.",85,603,22,GREY);
+        }else for(int i=0;i<pad.length;i++){
             float y=185+i*44;rect(85,y+13,555,1,0xff474456);
             if(!touch&&i>=1&&i<=4)button(i-1,103,y-8);
             text(touch?touchKeys[i]:pad[i],!touch&&i>=1&&i<=4?134:86,y,22,GOLD);text(i==6?f.hero.special:moves[i],328,y,23,IVORY);
@@ -220,21 +299,18 @@ final class DisplayArt {
             plate(713,166+i*64,488,56,a.choice==i?GOLD:0xff272b41);
             text(touch&&i==0?"GAMEPAD LAYOUT":rows[i],746,202+i*64,22,color);
             String setting=i==0?(a.legacy?"LEGACY":"STANDARD"):i==1?(a.audio.enabled?"ON":"OFF"):i==2?(a.shake?"ON":"OFF"):"";
+            if(i==5)setting=touch?"EDIT":"TOUCH ONLY";
+            if(i==6)setting=Integer.bitCount(a.medals)<3?"LOCKED  "+Integer.bitCount(a.medals)+"/3":SUITS[f.suit]+"  "+Integer.bitCount(a.medals)+"/9";
             style(22,color,Paint.Align.RIGHT);c.drawText(setting,1169,202+i*64,pen);
         }
-        text(touch?"COMBO":"L2   /   O",86,541,22,GOLD);text("Short combo",328,541,23,IVORY);
+        if(road)return;
+        text(touch?"PUNCH  x 3":"L2   /   O",86,541,22,GOLD);text("Short combo",328,541,23,IVORY);
         text(touch?"LINK":"R2   /   H",86,585,22,GOLD);text("Family attack",328,585,23,IVORY);
         text(touch?"LINK uses full blue or shared power.":"R2 on full blue or shared power   /   R1 at 50 on stages 1 & 2",86,620,20,GREY);
         if(touch){
-            text("TWO THUMBS",727,526,20,MINT);
-            text("Drag the stick and tap an attack.",727,563,24,IVORY);
-            text("Double tap left or right to dash.",727,603,22,GREY);
             text("SPECIAL costs 50 power in stages 1 and 2.",86,663,21,IVORY);
             return;
         }
-        text("LAST INPUT",727,526,20,MINT);
-        text(a.lastInput,727,563,28,IVORY);
-        text("Use Legacy if the face buttons are swapped.",726,610,21,GREY);
         text("CROSS   /   CHANGE            CIRCLE   /   BACK",87,663,21,IVORY);
     }
     private static final int[] LIGHT_X={53,100,195,213,321,359,473,602,654,738,920,1010};
@@ -344,6 +420,10 @@ final class DisplayArt {
         float r=shock?Fight.SHOCK_RANGE:(rush?Math.abs(e.end-e.launch)+140:e.reach())*.5f;
         float h=shock?Fight.SHOCK_DEPTH:rush?Fight.RUSH_DEPTH:e.depth();
         float alpha=e.state==Fight.STRIKE?Math.min(1,(16-e.age)/8f):Math.min(1,progress*4);
+        if(e.duet){
+            pen.setStrokeWidth(4);pen.setColor(0x59a7def4);pen.setAlpha((int)(80*alpha));
+            for(int i=-1;i<=1;i++)c.drawLine(e.x,e.y,e.x+e.face*r*2,e.y+r*.4f*i,pen);
+        }
         c.save();c.translate((rush?e.launch:e.x)+(shock?0:e.face*r),e.y);
         c.save();c.scale(r,h);
         pen.setShader(ice?cool:warm);pen.setAlpha((int)(225*alpha));c.drawCircle(0,0,1,pen);
@@ -363,7 +443,22 @@ final class DisplayArt {
                 if(w<5)continue;
                 pen.setColor(i==0?GOLD:i==1?IVORY:f.hero.color);
                 pen.setStrokeWidth(6-i);pen.setAlpha(Math.min(225,(32-f.age)*18));
-                c.drawOval(f.x-w,f.y-w*.46f,f.x+w,f.y+w*.46f,pen);
+                float cy=f.y-74;
+                switch(f.linkKind){
+                    case 5:case 6:
+                        int n=f.linkKind==5?6:9;
+                        for(int j=0;j<n;j++){
+                            double angle=2*Math.PI*(j+p)/n;
+                            float x=w*(float)Math.cos(angle),y=w*.5f*(float)Math.sin(angle);
+                            c.drawLine(f.x+x*.68f,cy+y*.68f,f.x+x,cy+y,pen);
+                        }
+                        break;
+                    case 9:case 12:
+                        c.drawArc(f.x-w,cy-w*.52f,f.x+w,cy+w*.52f,f.age*16+i*120,
+                                f.linkKind==9?120:230,false,pen);break;
+                    case 10:c.drawLine(f.x-w,cy-i*24,f.x+w,cy+27-i*24,pen);break;
+                    default:c.drawOval(f.x-w,f.y-w*.46f,f.x+w,f.y+w*.46f,pen);
+                }
             }
             pen.setStyle(Paint.Style.FILL);return;
         }
@@ -403,6 +498,54 @@ final class DisplayArt {
         c.drawArc(x-radius,y-radius,x+radius,y+radius,f.face>0?-65:115,130,false,pen);
         pen.setStyle(Paint.Style.FILL);
     }
+    private void districtMotion(){
+        if(!a.shake||a.pacing.busy)return;
+        if(f.market()){
+            float train=(f.clock*3)%1760-440;
+            if(train>242&&train<1090){
+                c.save();c.clipRect(685,143,1080,176);
+                for(int j=0;j<3;j++){
+                    float x=train+j*143;
+                    rect(x,149,140,21,0xb81b1e3f);rect(x,168,140,2,0x9fff9171);
+                    for(int i=0;i<6;i++)rect(x+8+i*21,152,14,10,0x95ffe2a7);
+                }
+                c.restore();
+            }
+        }else if(f.sundae()){
+            for(int i=0;i<24;i++){
+                int t=(f.clock+i*9)%51;
+                float x=(i%2==0?174:1106)+(i%5-2)*t*.68f;
+                pen.setColor(0x72bbecff);c.drawCircle(x,352-t*(5.7f-.112f*t),2+i%2,pen);
+            }
+        }
+    }
+    private void pickups(){
+        if(f.travel||f.transition!=0)return;
+        if(f.coin){
+            float y=f.coinY-33+(a.shake?4*(float)Math.sin(f.clock*.10):0);
+            pen.setColor(0x4affca47);c.drawCircle(f.coinX,y,23,pen);
+            pen.setColor(0xff915024);c.drawCircle(f.coinX,y+2,16,pen);
+            pen.setColor(GOLD);c.drawCircle(f.coinX,y,15,pen);
+            pen.setColor(0xffcd7714);c.drawCircle(f.coinX,y,10,pen);
+            center("F",f.coinX,y+7,18,IVORY);
+        }
+        float x=f.tableX,y=f.tableY;
+        if(f.tableLife>0){
+            art.shadow(c,x,y,74);
+            for(int j=-1;j<=1;j+=2){rect(x+j*48-5,y-44,11,43,0xff3b222a);rect(x+j*48-4,y-43,3,40,0xffac6040);}
+            plate(x-74,y-60,148,20,0xffd98445);rect(x-63,y-46,125,10,0xff6f3130);
+            rect(x-61,y-48,121,3,0xffffc676);
+            if(f.tableLife==1)plate(x-11,y-60,23,24,0xff392632);
+            for(int j=0;j<f.tableLife;j++)rect(x-48+j*72,y-43,23,3,GOLD);
+        }else if(f.tableDrop){
+            pen.setColor(0xd1223749);c.drawCircle(x,y-31,17,pen);
+            rect(x-9,y-33,18,4,MINT);rect(x-2,y-40,4,18,MINT);
+        }
+        if(f.tableFx>0&&a.shake)for(int i=0;i<9;i++){
+            float t=22-f.tableFx;
+            rect(x+(i-4)*t*1.45f,y-48-t*(6+i%4-.52f*t),10,5,0xe5f6aa70);
+        }
+    }
     private void scene(){
         if(f.district==District.MARKET){
             if(!a.pacing.busy)streetLights();
@@ -411,12 +554,13 @@ final class DisplayArt {
                 if(a.shake)weather();
             }
         }
+        districtMotion();
         if(f.sundae()&&!a.pacing.busy){
             for(int i=0;i<f.players;i++)art.reflection(c,f.team[i],null);
             for(Fight.Enemy e:f.foes)if(e.visible())art.reflection(c,f,e);
         }
         for(Fight.Enemy e:f.foes)if(e.hp>0)danger(e);
-        if(f.bossWave()&&f.rest>52&&!f.practice){
+        if(f.bossWave()&&f.rest>52&&!f.practice&&!f.enhanced()){
             float t=Fight.clamp((90-f.rest)/13f,0,1);
             float extent=390*(1-(1-t)*(1-t));
             rect(640-extent,194,2*extent,60,GLASS);
@@ -424,6 +568,7 @@ final class DisplayArt {
             if(t>.7f)center(f.district.names[2],640,236,34,GOLD);
         }
         if(f.enhanced()&&f.travel)rect(0,f.sundae()?594:Fight.FORK-1,1280,2,0x66ffffff);
+        pickups();
         if(f.showCrate())art.encore.crate(c,f);
         if(f.prize>0&&!f.travel&&f.transition==0){
             float y=f.crateY-43+4*(float)Math.sin(f.clock*.11);
@@ -460,6 +605,23 @@ final class DisplayArt {
         }
         while(next<visible)art.enemy(c,rivals[next++],f.clock);
         for(int i=0;i<count;i++)art.sparks(c,order[i]);
+        if(f.enhanced())for(Fight.Enemy e:f.foes){
+            if(!e.visible()||e.hp*3>e.max||e.state==Fight.ENTRY)continue;
+            int tint=f.sundae()?0x9d88eeff:0xa1ffb36d;
+            int debris=e.state==Fight.FALL&&e.boss?22:4;
+            for(int j=0;j<debris;j++){
+                int t=(f.clock+13*j)%37;
+                float x=e.x+(j%2==0?-1:1)*(t*(1+j%5)+7);
+                float y=e.y-109-t*(6+j%3-t*.22f);
+                if(f.sundae()){
+                    pen.setColor(tint);c.drawCircle(x,y,2+(j%4),pen);
+                }else rect(x,y,4+j%6,3,tint);
+            }
+        }
+        for(Fight.Enemy e:f.foes)if(e.hp>0&&e.broken>0&&e.state!=Fight.WINDUP){
+            float y=e.y-206;plate(e.x-44,y-20,88,25,GLASS);center("BREAK",e.x,y,17,GOLD);
+            rect(e.x-37,y+5,74*e.broken/120f,2,GOLD);
+        }
         for(Fight.Enemy e:f.foes)if(e.ice>0){
             float y=Math.max(248,e.y-(e.boss?309:245));
             plate(e.x-62,y-32,124,42,INK);center("FROZEN",e.x,y-3,22,0xff88efff);
@@ -505,7 +667,22 @@ final class DisplayArt {
                 art.afterimage(c,h,(4-j)*26);c.restore();
             }
         }
-        art.fighter(c,h);
+        boolean overlap=false;
+        if(!f.solo())for(int i=0;i<f.players;i++){
+            Fight other=f.team[i];
+            if(other!=h&&other.health>0&&(other.y<h.y||other.y==h.y&&i<seat)
+               &&Math.abs(h.x-other.x)<83&&h.y-other.y<80)overlap=true;
+        }
+        if(overlap)art.afterimage(c,h,172);else art.fighter(c,h);
+        if(h.arcTicks>0)Art.arc(c,pen,h.arcX,h.arcY,h.arcEndX,h.arcEndY,h.arcTicks);
+        if(h.hero==Hero.ADAM&&h.charge>0)for(int i=0;i<4;i++)
+            rect(h.x-22+i*11,h.y-4,9,4,i<h.charge?GOLD:INK);
+        if(h.aid>0||h.boost>0){
+            float y=h.y-h.z-236*h.hero.scale;
+            plate(h.x-57,y-23,114,30,GLASS);
+            center(h.aid>0?"RESCUE":"POWER UP",h.x,y,17,h.aid>0?MINT:GOLD);
+            rect(h.x-50,y+4,100*(h.aid>0?h.aid/54f:h.boost/135f),4,h.aid>0?MINT:GOLD);
+        }
         if(h.action==Fight.BLOCK)guard(h);
     }
     private final float[] ticks=new float[36];
@@ -666,7 +843,7 @@ final class DisplayArt {
         if(f.noticeTicks>0&&!warning&&(!f.practice||f.linkTime>0||f.chain>0)&&f.linkTime==0){
             String msg=f.notice;
             if(a.touch.visible){
-                if(msg.startsWith("L2"))msg="TAP COMBO";
+                if(msg.startsWith("L2"))msg="TAP PUNCH  x 3";
                 if(msg.startsWith("R2"))msg=f.solo()?"LINK  /  FULL POWER NEEDED":"LINK  /  TWO HEROES WITH 50 POWER";
             }
             plate(418,151,409,46,GLASS);center(msg,622,182,21,GOLD);
@@ -689,18 +866,50 @@ final class DisplayArt {
             plate(376,640,528,45,GLASS);center(f.solo()&&f.power>=f.specialCost()?"R1   SPECIAL        /        R2   FAMILY ATTACK":"R2    FAMILY ATTACK READY",640,671,22,GOLD);
         }
     }
+    private void challenge(){
+        float enter=a.shake?Math.min(1,(109-a.reveal)/15f):1;
+        float extent=440*enter;
+        rect(640-extent,222,extent*2,146,GLASS);rect(640-extent,219,extent*2,4,GOLD);
+        if(enter<1)return;
+        if(f.gulf!=null){
+            c.save();c.translate(954,508);c.scale(.71f,.71f);
+            art.gulf.target(c,0,0);c.restore();
+        }
+        center("BOSS    /    0"+(a.stage+1),640,254,21,MINT);
+        center(f.district.names[2],640,309,46,IVORY);
+        center(f.gulf!=null?"CANNONS    /    CORE    /    JUMP SHOT":
+            f.sundae()?"HIT BOTH HEADS   /   BREAK THE ICE":"DODGE THE RUSH   /   JUMP THE SHOCKWAVE",640,346,21,GOLD);
+    }
+    private void shadeBriefing(){
+        c.drawColor(0x65080e21);gradient(shade);
+        plate(57,116,682,421,0xe3091023);rect(90,143,7,357,GOLD);
+        text("0"+(a.stage+1)+"     /     "+f.district.title,124,202,29,MINT);
+    }
     private void intro(){
-        if(f.market()){
-            float shift=a.shake?Math.max(0,18-a.screenAge)*12:0;
-            plate(260-shift,110,760,157,GLASS);
-            badge(300-shift,129,118,GOLD,2);
-            text("STAGE  01    /    "+f.hero.name(),449-shift,152,23,MINT);
-            text("NEON MARKET",446-shift,212,56,GOLD);
-            text("DEFEAT THE MARKET ENFORCER",450-shift,243,21,IVORY);
-            plate(271,275,738,49,GLASS);
-            text("4 ENCOUNTERS    /    8 FOES",315,307,21,IVORY);
-            route(668,299,93);
-            if(a.touch.visible)center("TAP TO SKIP",640,666,22,IVORY);else hint(2,598,"SKIP");
+        if(f.enhanced()||f.gulf!=null){
+            final int part=Math.min(2,a.screenAge/90);
+            float t=(a.screenAge%90)/90f;
+            float x=932+(a.shake?95*(1-t)*(1-t):0);
+            String title=part==0?"INCOMING SIGNAL":part==1?"THE TARGET":"MOVE OUT";
+            String line=f.gulf!=null?(part==0?"A rogue convoy has seized the Gulf bridge.":part==1?
+                "Break the guns. Jump to hit the roof.":a.touch.visible?"Drag left to steer. Hold right and flick up.":"Steer up or down. Hold R2. Jump with Square."):
+                f.sundae()?(part==0?"The freeze has reached the palace.":part==1?"Two reactor heads. One shared core.":"Close the gap and shatter the ice."):
+                (part==0?"The market gates have gone dark.":part==1?"The Enforcer has locked down the streets.":"Clear four ambushes. Free the market.");
+            text(title,122,296,49,GOLD);text(line,124,359,24,IVORY);
+            text(part==1?f.district.names[2]:f.hero.name(),124,426,29,MINT);
+            for(int i=0;i<3;i++){
+                rect(125+i*179,470,165,6,0xff364260);
+                if(i<=part)rect(125+i*179,470,i==part?165*t:165,6,GOLD);
+            }
+            int level=f.district.ordinal();
+            text("NO FALLS     /     BOSS "+Fight.LIMITS[level]+"s     /     "+Fight.GOALS[level]+" GOLD",126,530,21,GOLD);
+            if(part==1&&f.gulf==null)badge(x-141,201,282,GOLD,2);
+            else if(part==1)art.gulf.target(c,x,365);
+            else{
+                art.shadow(c,x,585,150);
+                art.cast.figure(c,f.hero,part==0?Cast.FRONT:Cast.GUARD,x,585,422,255);
+            }
+            center(a.touch.visible?"TAP TO SKIP":"CROSS   /   SKIP",640,666,20,IVORY);
             return;
         }
         plate(292,129,696,150,GLASS);center("STAGE   0"+(a.stage+1),640,178,25,MINT);
@@ -716,7 +925,10 @@ final class DisplayArt {
             Fight h=f.team[i];
             float left=640-((f.players==1?412:f.players*141)/2f)+141*i;
             badge(left,550,46,f.players==1?h.hero.color:PLAYER_COLORS[i],-1,h.hero);
-            if(f.players==1){
+            if(f.gulf!=null){
+                text("HP  "+h.health,left+56,581,20,MINT);
+                if(f.players==1)text("CANNON  LV "+f.gulf.level,left+219,581,20,GOLD);
+            }else if(f.players==1){
                 text("HP   "+h.health+" / "+h.hero.hp,left+65,581,22,MINT);
                 text("POWER   "+h.power+" / 100",left+228,581,22,GOLD);
             }else{
@@ -729,34 +941,52 @@ final class DisplayArt {
         c.drawColor(0xc6070819);
         float reveal=a.shake?Math.max(0,1-a.screenAge/18f):0;
         gradient(shade);
-        if(f.solo()){
-            art.shadow(c,945,553,163);
-            art.cast.figure(c,f.hero,f.won?Cast.WIN:Cast.GUARD,945+reveal*60,554,415,255);
-            plate(757,565,376,59,f.hero.color);
-            center(f.hero.name(),945,605,34,INK);
-        }else{
-            for(int i=0;i<f.players;i++){
-                Hero h=f.team[i].hero;
-                float x=946+(i-(f.players-1)*.5f)*144,y=480+(i%2)*86;
-                art.shadow(c,x,y,72*h.scale);
-                art.cast.figure(c,h,f.won?Cast.WIN:Cast.FRONT,x,y,240*h.scale,255);
-                center(SEATS[i],x,y+31,20,PLAYER_COLORS[i]);
+        int star=f.mvp();
+        Hero hero=f.team[star].hero;
+        float base=f.players>2?224:332;
+        boolean together=f.won&&Integer.bitCount(f.pairMask)==2;
+        if(together){
+            for(int i=0;i<f.players;i++)if((f.pairMask&(1<<i))!=0){
+                int x=i==Integer.numberOfTrailingZeros(f.pairMask)?817:1065;
+                art.shadow(c,x,base+73,92);art.cast.figure(c,f.team[i].hero,Cast.WIN,x,base+73,base-20,255);
             }
-            center("TEAM ATTACKS    "+f.assists,937,167,29,GOLD);
+            center("DUO   /   MVP  "+hero.name(),936,base+116,28,GOLD);
+        }else{
+        art.shadow(c,936,base+73,122);
+        art.cast.figure(c,hero,f.won?Cast.WIN:Cast.GUARD,936+reveal*60,base+73,base+15,255);
+        center((f.solo()?"":"MVP   /   ")+hero.name(),936,base+116,31,GOLD);
+        }
+        for(int i=0;i<f.players;i++){
+            Fight h=f.team[i];Gulf.Driver d=f.gulf==null?null:f.gulf.team[i];
+            float y=base+136+62*i;
+            plate(676,y,520,56,GLASS);badge(695,y+4,48,h.hero.color,-1,h.hero);
+            text(SEATS[i],760,y+36,20,PLAYER_COLORS[i]);
+            text("KO  "+(d==null?h.kills:d.kills),806,y+36,20,IVORY);
+            text(d==null?"DODGE  "+h.dodges:"AIR  "+d.airKills,899,y+36,20,MINT);
+            text("SAVE  "+(d==null?h.rescues:d.rescues),1043,y+36,20,GOLD);
         }
         text(f.won?(f.market()?"MARKET CLEAR":"STAGE CLEAR"):"TRY AGAIN",84,125,62,f.won?GOLD:IVORY);
         if(!f.market())text(f.district.title,88,61,21,MINT);
         text(a.record?"NEW RECORD":"SCORE",88,176,23,GOLD);
         number(f.score,7,84,244,64,IVORY,Paint.Align.LEFT);
         text("BEST   "+a.high,90,283,23,GREY);
-        if(f.won&&f.enhanced()){
+        if(f.won&&(f.enhanced()||f.gulf!=null)){
             plate(493,159,145,121,INK);center("RANK",565,190,22,IVORY);
             center(f.grade(),565,260,76,GOLD);
-        }else if(!f.won)center("FOES  "+f.defeated+(f.market()?" / 8":f.sundae()?" / "+f.totalFoes():" / 6"),547,227,25,IVORY);
+        }else if(f.gulf!=null)center("LV  "+f.gulf.level,547,227,32,MINT);
+        else if(!f.won)center("FOES  "+f.defeated+(f.market()?" / 8":f.sundae()?" / "+f.totalFoes():" / 6"),547,227,25,IVORY);
         rect(86,308,553,3,0x66525e88);
-        text("BEST COMBO",88,350,21,GREY);text(f.bestChain+" HITS",88,388,29,IVORY);
-        text(f.market()?"FLAWLESS":"DEFEATED",294,350,21,GREY);text(f.market()?f.perfect+" / 4":f.defeated+" / "+f.totalFoes(),294,388,29,MINT);
+        text(f.gulf!=null?"BEST STREAK":"BEST COMBO",88,350,21,GREY);text(f.bestChain+(f.gulf!=null?" KOs":" HITS"),88,388,29,IVORY);
+        text(f.market()?"FLAWLESS":"DEFEATED",294,350,21,GREY);text(f.gulf!=null?Integer.toString(f.defeated):f.market()?f.perfect+" / 4":f.defeated+" / "+f.totalFoes(),294,388,29,MINT);
         text("TIME",496,350,21,GREY);text(f.clock/60+" s",496,388,29,IVORY);
+        if(f.won&&!f.practice&&f.district.ordinal()<3){
+            int level=f.district.ordinal(),marks=f.medals();
+            for(int i=0;i<3;i++){
+                int x=89+180*i;boolean earned=(marks&(1<<i))!=0;
+                plate(x,399,176,31,earned?0xe14c3a26:GLASS);
+                center(i==0?"NO FALLS":i==1?"BOSS "+Fight.LIMITS[level]+"s":"GOLD "+f.relics+"/"+Fight.GOALS[level],x+88,421,19,earned?GOLD:GREY);
+            }
+        }
         menu(77,439,501,74);
     }
 }

@@ -120,6 +120,9 @@ final class OpeningPlayer extends FrameLayout implements SurfaceHolder.Callback 
             sourceFile.selectTrack(track);
             MediaFormat format=sourceFile.getTrackFormat(track);
             width=format.getInteger(MediaFormat.KEY_WIDTH);height=format.getInteger(MediaFormat.KEY_HEIGHT);
+            // Request real-time decoding at the actual cadence, including on TV.
+            format.setInteger(MediaFormat.KEY_PRIORITY,0);
+            format.setFloat(MediaFormat.KEY_OPERATING_RATE,60f);
             decoder=MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));
             decoder.configure(format,surface,null,0);
             decoder.start();
@@ -164,7 +167,10 @@ final class OpeningPlayer extends FrameLayout implements SurfaceHolder.Callback 
                         stamps++;
                         if(frames>30)maxSkewNs=Math.max(maxSkewNs,Math.abs(offset));
                         // Follow the device clock without sudden jumps after jittery timestamps.
-                        if(Math.abs(offset)>16666667L)origin+=Math.max(-1000000L,Math.min(1000000L,offset));
+                        if(Math.abs(offset)>16666667L){
+                            long step=Math.abs(offset)>50000000L?4000000L:1000000L;
+                            origin+=Math.max(-step,Math.min(step,offset));
+                        }
                     }
                     lastUs=info.presentationTimeUs;
                     long target=origin+lastUs*1000;

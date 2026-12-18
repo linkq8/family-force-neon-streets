@@ -24,7 +24,7 @@ import static com.familyforce.essa.tv.EssaActivity.Arena.*;
 final class PanelProbe extends FrameLayout implements Choreographer.FrameCallback {
     static final int LIMIT=21000;
     final int count,flatFrames;
-    final boolean sundae;
+    final boolean sundae,gulf;
     final EssaActivity.Arena v;
     final long[] sync=new long[LIMIT],start=new long[LIMIT],end=new long[LIMIT],
             draw=new long[LIMIT];
@@ -53,6 +53,7 @@ final class PanelProbe extends FrameLayout implements Choreographer.FrameCallbac
                     observed=serial;
                 }
             }
+            if(output.sink.get(output.engine)!=output.track){output.changes++;return;}
             head[i]=output.track.getPlaybackHeadPosition();
             headNs[i]=System.nanoTime()+offset;
             if(cue[i]!=0&&output.track.getTimestamp(timestamp)){
@@ -60,10 +61,12 @@ final class PanelProbe extends FrameLayout implements Choreographer.FrameCallbac
                 stampNs[i]=timestamp.nanoTime+offset;
             }
         }catch(IllegalAccessException e){throw new AssertionError(e);}
+        catch(IllegalStateException disconnected){output.changes++;}
     }
     PanelProbe(Context ctx,AssetManager assets,SharedPreferences prefs,String[] args)throws Exception{
         super(ctx);
         count=Integer.parseInt(args[1]);
+        gulf=args.length>=3&&"gulf".equals(args[2]);
         sundae=args.length>=3&&"sundae".equals(args[2]);
         flatFrames=count==0&&args.length>=3?Integer.parseInt(args[2]):2160;
         if(count>0){
@@ -134,15 +137,16 @@ final class PanelProbe extends FrameLayout implements Choreographer.FrameCallbac
                         for(int k=1;k<count;k++)if(!v.crew.join(30+k))throw new AssertionError("join");
                     }
                     if(pre==-45)MarketProbe.tap(v,KEYCODE_BUTTON_A);
-                    if(pre==-19&&sundae)MarketProbe.tap(v,KEYCODE_DPAD_DOWN);
+                    if(gulf&&(pre==-25||pre==-19)||pre==-19&&sundae)MarketProbe.tap(v,KEYCODE_DPAD_DOWN);
                 }else invalidate();
                 pre++;choreographer.postFrameCallback(this);return;
             }
             if(n<0){
                 if(v!=null){
                     MarketProbe.tap(v,KEYCODE_BUTTON_A);
-                    if(v.screen!=INTRO||!(sundae?v.f.sundae():v.f.market())||v.f.hero!=Hero.ADAM||v.f.players!=count)throw new AssertionError("stage");
-                    output=new MarketProbe.Output(v.audio.tracks);output.sundae=sundae;
+                    if(v.screen!=INTRO||!(gulf?v.f.gulf!=null:sundae?v.f.sundae():v.f.market())||v.f.hero!=Hero.ADAM||v.f.players!=count)throw new AssertionError("stage");
+                    output=new MarketProbe.Output(v.audio.tracks);output.sundae=sundae;output.gulf=gulf;
+                    if(gulf)System.out.println("GULF RUN");
                     observed=output.voice.getInt(output.bus);
                     System.out.println("AUDIO bufferFrames="+output.track.getBufferSizeInFrames()+
                             " capacity="+output.track.getBufferCapacityInFrames());
@@ -166,7 +170,11 @@ final class PanelProbe extends FrameLayout implements Choreographer.FrameCallbac
             if(v!=null){
                 output.sample(v.f.wave,false);
                 wave[i]=v.f.wave;ticks[i]=v.f.clock;fx[i]=v.f.hitSound;mask|=1<<wave[i];
-                if(v.screen==GAME)MarketProbe.drive(v);
+                if(v.screen==GAME){
+                    if(gulf){
+                        if(i%6==0)GulfTest.drive(v.f.gulf,v.crew);
+                    }else MarketProbe.drive(v);
+                }
             }else invalidate();
             end[i]=System.nanoTime();
             choreographer.postFrameCallback(this);
@@ -196,7 +204,7 @@ final class PanelProbe extends FrameLayout implements Choreographer.FrameCallbac
                 n+1,rate,missing,over,gaps[n*99/100]/1e6,gaps[n-1]/1e6,work[n*99/100]/1e6,work[n]/1e6);
             if(v!=null){
                 System.out.println("RESULT won="+v.f.won+" mask="+mask+" defeats="+v.f.defeated+" score="+v.f.score);
-                if(!v.f.won||mask!=(sundae?127:15)||v.f.defeated!=v.f.totalFoes())throw new AssertionError("incomplete");
+                if(!v.f.won||mask!=(sundae?127:15)||(gulf?v.f.gulf.boss==null||v.f.gulf.boss.hp>0:v.f.defeated!=v.f.totalFoes()))throw new AssertionError("incomplete");
                 RenderProbe.capture(v,"panel-clear");
                 output.report("panel");
                 v.audio.release();

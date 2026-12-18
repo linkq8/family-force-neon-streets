@@ -154,10 +154,16 @@ public class RenderProbe {
             }finally{audio.release();}
             return;
         }
+        java.util.Map<String,Object> saved=new java.util.HashMap<>();
         Object editor=Proxy.newProxyInstance(RenderProbe.class.getClassLoader(),
-            new Class[]{SharedPreferences.Editor.class},(o,m,a)->m.getName().equals("apply")?null:o);
+            new Class[]{SharedPreferences.Editor.class},(o,m,a)->{
+                if(m.getName().equals("apply"))return null;
+                if(m.getName().equals("remove"))saved.remove(a[0]);
+                if(m.getName().startsWith("put"))saved.put((String)a[0],a[1]);
+                return o;
+            });
         SharedPreferences settings=(SharedPreferences)Proxy.newProxyInstance(RenderProbe.class.getClassLoader(),
-            new Class[]{SharedPreferences.class},(o,m,a)->m.getName().equals("edit")?editor:a[1]);
+            new Class[]{SharedPreferences.class},(o,m,a)->m.getName().equals("edit")?editor:saved.getOrDefault(a[0],a[1]));
         if(args[0].equals("panel")){
             PanelProbe.run(context,assets,settings,args);return;
         }

@@ -21,7 +21,7 @@ final class MixBus {
             return Math.max(TARGET,size-FRAMES/2);
         }
     }
-    static final String[] SONGS={"menu","stage_market","stage_transit","stage_harbor","stage_palace","boss","stage_sundae","boss_sundae"};
+    static final String[] SONGS={"menu","stage_market","stage_transit","stage_harbor","stage_palace","boss","stage_sundae","boss_sundae","stage_gulf","boss_gulf","win","loss"};
     final ShortBuffer[] songs=new ShortBuffer[SONGS.length];
     final short[][] clips;
     private static final class Voice {
@@ -29,6 +29,7 @@ final class MixBus {
         float position,step,left,right;
     }
     private final Voice[] voices=new Voice[8];
+    private final Voice[] sounding=new Voice[voices.length+1];
     private final int[] head=new int[SONGS.length];
     // Leave about 1 dB of headroom when several fighters hit on the same tick.
     private static final float CEILING=29200f;
@@ -40,8 +41,19 @@ final class MixBus {
     long cueFrame;
     private float gain;
     volatile float intensity;
-    final ShortBuffer[] stems=new ShortBuffer[2];
+    final ShortBuffer[] stems=new ShortBuffer[SONGS.length];
     private float layer;
+    private final Voice speech=new Voice();
+    private int quiet,callGap;
+    synchronized void accent(int ms){quiet=Math.max(quiet,ms*(HZ/1000));}
+    synchronized void call(int id){
+        if(callGap>0||clips[id]==null)return;
+        speech.id=id;speech.position=0;speech.step=32000f/HZ;
+        speech.left=speech.right=.83f;
+        callGap=HZ*26/10;accent(clips[id].length/32);
+        cueFrame=mixedFrames;serial++;
+    }
+    static boolean layered(int i){return i==1||i>=5&&i<=9;}
     MixBus(int count){
         clips=new short[count][];
         for(int i=0;i<voices.length;i++)voices[i]=new Voice();
@@ -52,14 +64,8 @@ final class MixBus {
         throw new IllegalArgumentException(name);
     }
     synchronized void silence(){
-        target=current=-1;gain=0;level=1;
+        target=current=-1;gain=0;level=1;speech.step=0;quiet=callGap=0;
         for(Voice v:voices)v.step=0;
-    }
-    // Transition directly to the result cue. A silent block between these two
-    // operations would let the worker pause and flush the playback head.
-    synchronized void finish(int id,float volume){
-        silence();
-        trigger(id,volume,volume,1);
     }
     synchronized void trigger(int id,float left,float right,float pitch){
         cueFrame=mixedFrames;
@@ -89,31 +95,33 @@ final class MixBus {
         }
     }
     synchronized boolean mix(short[] output){
-        boolean active=target>=0||current>=0;
-        for(Voice v:voices)if(v.step>0)active=true;
-        if(!active){level=1;return false;}
+        int count=0;
+        for(Voice v:voices)if(v.step>0)sounding[count++]=v;
+        if(speech.step>0)sounding[count++]=speech;
+        if(count==0&&target<0&&current<0){level=1;return false;}
         final float targetLayer=intensity;
         for(int i=0;i<output.length;i+=2){
+            if(callGap>0)callGap--;if(quiet>0)quiet--;
             layer+=(targetLayer-layer)/18240;
             float left=0,right=0;
-            if(current!=target&&gain<=0)current=target;
+            if(current!=target&&gain<=0){
+                current=target;
+                if(current>=0)head[current]=0;
+                layer=0;
+            }
             if(current>=0){
-                float volume=current==target?.32f+(current>=6?-.09f:.055f)*layer:0;
+                boolean battle=layered(current);
+                float volume=current!=target?0:quiet>0?.22f:battle?.51f:.48f;
                 gain+=Math.max(-.0005f,Math.min(.0005f,volume-gain));
                 ShortBuffer song=songs[current];
                 int k=head[current];
-                // Derive the 24 kHz rhythm cursor from stereo PCM, including after
-                // looping or a device reconnect. No additional player or timer.
-                float pulse=0;
-                if(current>=6){
-                    ShortBuffer stem=stems[current-6];
-                    int idx=(k/4)%stem.limit();
-                    pulse=stem.get(idx)*gain*layer*2;
-                }
+                // One clock and one loop boundary for both the stereo track and its intensity layer.
+                float pulse=battle?stems[current].get(k/2)*gain*layer:0;
                 left=pulse+gain*song.get(k++);right=pulse+gain*song.get(k++);
                 head[current]=k==song.limit()?0:k;
             }
-            for(Voice v:voices){
+            for(int voice=0;voice<count;voice++){
+                Voice v=sounding[voice];
                 if(v.step==0)continue;
                 short[] samples=clips[v.id];
                 int j=(int)v.position;

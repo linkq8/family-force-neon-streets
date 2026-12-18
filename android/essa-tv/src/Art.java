@@ -22,6 +22,7 @@ final class Art {
     Bitmap street;
     private final Bitmap bazaar,promenade;
     final SundaeArt sundae;
+    final GulfArt gulf;
     final Bitmap[] previews=new Bitmap[District.ALL.length];
     private District loaded;
     final Paint paint=new Paint(Paint.FILTER_BITMAP_FLAG|Paint.ANTI_ALIAS_FLAG);
@@ -53,9 +54,10 @@ final class Art {
         c.drawBitmap(robots[type][0][0].sheet,HEADS[loaded.legacyRank()][type],bounds,paint);
         c.restoreToCount(save);
     }
+    final Bitmap padSkin;
     private final Frame[] spark;
     Art(AssetManager files) throws IOException {
-        assets=files;cast=new Cast(files); encore=new Encore(files);family=new HeroArt(files); market=bitmap("market");shadow=bitmap("shadow");spark=grid("hit",4,4);
+        assets=files;padSkin=bitmap("Districts/pad");cast=new Cast(files); encore=new Encore(files);family=new HeroArt(files); market=bitmap("market");shadow=bitmap("shadow");spark=grid("hit",4,4);
         redraw=new Redraw(files);
         BitmapFactory.Options preview=new BitmapFactory.Options();
         preview.inSampleSize=4;
@@ -71,12 +73,13 @@ final class Art {
         bazaar=marketStreet();
         promenade=bitmap(District.SUNDAE.asset);
         sundae=new SundaeArt(assets,promenade);
+        gulf=new GulfArt(files,spark[0].sheet);
         select(District.MARKET,Hero.ESSA);
     }
     void warm(Hero h){family.select(h);}
     void select(District district,Hero hero){
         family.select(hero);
-        if(loaded==district)return;
+        if(loaded==district||district==District.GULF)return;
         try{
             street=district==District.MARKET?bazaar:district==District.SUNDAE?promenade:bitmap(district.asset);
             if(district!=District.SUNDAE)loadFoes(district);
@@ -146,12 +149,42 @@ final class Art {
         else enemy(c,enemy,f.clock,34);
         c.restoreToCount(save);
     }
+    static void arc(Canvas c,Paint p,float ax,float ay,float bx,float by,int age){
+        float x=ax,y=ay;int color=p.getColor();float width=p.getStrokeWidth();
+        for(int i=1;i<=8;i++){
+            float u=ax+(bx-ax)*i/8,v=ay+(by-ay)*i/8+(i==8?0:((age+i)%2==1?9:-9));
+            p.setColor(0x6353c7ff);p.setStrokeWidth(9);c.drawLine(x,y,u,v,p);
+            p.setColor(0xeafff6be);p.setStrokeWidth(2);c.drawLine(x,y,u,v,p);x=u;y=v;
+        }
+        p.setColor(color);p.setStrokeWidth(width);
+    }
+    static final ColorFilter[] KITS={null,hue(49),hue(158),hue(258)};
+    private static ColorFilter hue(double degrees){
+        float u=(float)Math.cos(Math.toRadians(degrees)),v=(float)Math.sin(Math.toRadians(degrees));
+        ColorMatrix m=new ColorMatrix(new float[]{
+            .213f+.787f*u-.213f*v,.715f-.715f*u-.715f*v,.072f-.072f*u+.928f*v,0,0,
+            .213f-.213f*u+.143f*v,.715f+.285f*u+.140f*v,.072f-.072f*u-.283f*v,0,0,
+            .213f-.213f*u-.787f*v,.715f-.715f*u+.715f*v,.072f+.928f*u+.072f*v,0,0,
+            0,0,0,1,0});
+        ColorMatrix saturation=new ColorMatrix();saturation.setSaturation(1.08f);m.postConcat(saturation);
+        return new ColorMatrixColorFilter(m);
+    }
+    private final Paint tintKit=new Paint();
     void fighter(Canvas c,Fight f){
         int opacity=f.invincible>0&&f.action!=Fight.BURST&&f.clock%9<3?166:255;
         fighter(c,f,opacity);
     }
     void afterimage(Canvas c,Fight f,int opacity){fighter(c,f,opacity);}
     private void fighter(Canvas c,Fight f,int opacity){
+        if(f.lead.suit==0){pose(c,f,opacity);return;}
+        // Draw above the collar normally. Tint only the suit at presentation time.
+        float collar=f.y-f.z-139*f.hero.scale;
+        int state=c.save();c.clipRect(0,0,1280,collar);pose(c,f,opacity);c.restoreToCount(state);
+        tintKit.setColorFilter(KITS[f.lead.suit]);
+        state=c.save();c.clipRect(0,collar,1280,720);
+        c.saveLayer(f.x-260,collar,f.x+260,f.y+36,tintKit);pose(c,f,opacity);c.restoreToCount(state);
+    }
+    private void pose(Canvas c,Fight f,int opacity){
         if(encore.combat(c,f,opacity))return;
         if(f.hero!=Hero.ESSA){family.fighter(c,f,opacity);return;}
         redraw.fighter(c,f,opacity);

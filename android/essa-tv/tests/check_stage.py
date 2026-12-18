@@ -26,11 +26,11 @@ assert len(movie['packets'])==1260 and all(p['pts']==i*1000 and p['duration']==1
         for i,p in enumerate(movie['packets'])), 'opening presentation timestamps'
 aac=subprocess.check_output(['ffmpeg','-nostdin','-v','error','-i',str(opening),
         '-map','0:a:0','-c','copy','-f','hash','-hash','sha256','-']).decode().strip()
-assert aac=='SHA256='+meta['presentation']['audio_packets_sha256'], 'approved mix B'
+assert aac=='SHA256='+meta['presentation']['audio_packets_sha256'], 'approved encore16'
 pcm=subprocess.check_output(['ffmpeg','-nostdin','-v','error','-i',str(opening),
         '-vn','-t','21','-ar','48000','-ac','2','-f','s16le','-'])
-assert (assets/'Sundae/opening.pcm').read_bytes()==pcm, 'opening PCM differs from mix B'
-print('PASS opening 1280x720, 1260 equally spaced frames, 21 s, original AAC mix B and matching PCM')
+assert (assets/'Sundae/opening.pcm').read_bytes()==pcm, 'opening PCM differs from encore16'
+print('PASS opening 1280x720, 1260 equally spaced frames, 21 s, approved encore16 AAC and matching PCM')
 for file in ('Home','Strike','Calm'):
     with Image.open(assets/(file+'.png')) as page:
         assert page.size==(1672,941) and page.mode=='RGB'
@@ -53,12 +53,29 @@ for name in fx:
         assert cue.getnchannels()==1 and cue.getframerate()==32000 and cue.getsampwidth()==2
         assert 44+2*cue.getnframes()==p.stat().st_size
     if name in {'move','confirm'}:assert sha(p)==sha(root/'Soundtrack'/p.name)
-for name,size in [('opening',4032000),('pulse',720000),('duet',640000)]:
+for name,size in [('opening',4032000)]:
     assert (assets/'Sundae'/(name+'.pcm')).stat().st_size==size
 songs=list(assets.glob('*.pcm'))
-assert len(songs)==len({sha(f) for f in songs})==8
-assert {p.stem for p in songs}=={p.stem for p in (root/'Soundtrack').glob('*.ogg')}|{'boss_sundae','stage_sundae'}
-for song in songs:assert song.stat().st_size%4==0 and song.stat().st_size>=20*48000*4
+assert len(songs)==len({sha(f) for f in songs})==12
+assert {p.stem for p in songs}=={p.stem for p in (root/'Soundtrack').glob('*.ogg')}|{'boss_sundae','stage_sundae','stage_gulf','boss_gulf','win','loss'}
+stems=list((assets/'Score').glob('*.pcm'))
+assert {s.stem for s in stems}=={'stage_market','boss','stage_sundae','boss_sundae','stage_gulf','boss_gulf'}
+for stem in stems:
+    assert stem.stat().st_size*2==(assets/stem.name).stat().st_size
+gulf=assets/'Gulf'
+assert len(list(gulf.glob('*.wav')))==33
+for file in gulf.iterdir():
+    assert sha(file)==sha(root/'Gulf'/file.name)
+    if file.suffix=='.png':
+        with Image.open(file) as im:
+            assert im.mode=='RGBA' and im.getchannel('A').getextrema()==(0,255)
+            if file.stem in ('Essa','Adam','Shaikha','Sulaiman'):
+                x,y,r,b=im.getchannel('A').getbbox()
+                assert im.size==(2172,724) and min(x,y,im.width-r,im.height-b)>=37
+    else:
+        with wave.open(str(file)) as w:assert w.getframerate()==32000 and w.getnchannels()==1
+assert sha(assets/'stage_gulf.png')==sha(root/'Gulf/coast.png')
+for song in songs:assert song.stat().st_size%4==0 and song.stat().st_size>=(15 if song.stem=="win" else 20)*48000*4
 ns='{http://schemas.android.com/apk/res/android}'
 app=ET.parse(root/'AndroidManifest.xml').getroot().find('application')
 assert app.get(ns+'icon')=='@mipmap/ic_launcher' and app.get(ns+'banner')=='@drawable/tv_banner'
@@ -78,4 +95,15 @@ for line in (root/'Sundae/SHA256SUMS.txt').read_text().splitlines():
             assert im.size==(2172,724)
             if name.split('.')[0] in ('cherry','scoop','palm','twin'):
                 assert im.mode=='RGBA' and im.getchannel('A').getextrema()==(0,255)
-print('PASS menu and opening hashes, 64 RGBA pages, eight stereo loops, 18 cues, five phone and TV densities')
+print('PASS menu and opening hashes, 64 character pages, Gulf assets, 12 stereo loops / six locked layers, 51 cues, five phone and TV densities')
+approved=assets/'Districts'
+assert {x.name for x in approved.iterdir()}=={'night.png','pad.png',*(f'call{i}.wav' for i in range(4))}
+assert sha(approved/'pad.png')=='26c0357ba77f4ac1dcd9727974e559e5b003c217254c48d3ccfd201c749afa60'
+assert sha(approved/'night.png')=='e643bc2c3bb18664ee4eb022a331f59dd9cd16fb16606ad4aa14994ea5406e7f'
+for i in range(4):
+    path=approved/f'call{i}.wav'
+    with wave.open(str(path)) as cue:
+        assert cue.getnchannels()==1 and cue.getframerate()==32000 and cue.getsampwidth()==2
+        assert 44+2*cue.getnframes()==path.stat().st_size and 4000<cue.getnframes()<96000
+assert not any(p.name.lower().startswith(('fleet-', 'ocean-rush','breakwater','lagoon','raiders')) for p in assets.rglob('*'))
+print('PASS night panorama, four voice calls and campaign-only packaging')

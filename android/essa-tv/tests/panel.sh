@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 sdk=${ANDROID_HOME:-$HOME/Library/Android/sdk}
 device=${1:?emulator serial}
 stage=${3:-market}
-[[ "$stage" == market || "$stage" == sundae ]] || exit 2
+[[ "$stage" == market || "$stage" == sundae || "$stage" == gulf ]] || exit 2
 players=${2:?0 for flat, 1-4 for the stage}
 [[ "$players" != 0 ]] || stage=2160
 [[ "$device" =~ ^emulator-[0-9]+$ && "$players" =~ ^[0-4]$ ]] || exit 2

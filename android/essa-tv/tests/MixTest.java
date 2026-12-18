@@ -37,6 +37,23 @@ public class MixTest {
     }
     public static void main(String[] a)throws Exception{
         peaks();
+        MixBus speech=new MixBus(5);short[] wave=new short[MixBus.FRAMES*2];
+        speech.clips[4]=new short[6000];
+        for(int n=0;n<4;n++){
+            ShortBuffer line=pcm(a[0],"Districts/call"+n+".wav",44);
+            speech.clips[n]=new short[line.remaining()];line.get(speech.clips[n]);
+            speech.call(n);long cue=speech.cueFrame;check(speech.mix(wave),"first block");speech.call(n);
+            check(speech.cueFrame==cue,"voice cooldown");
+            for(int j=0;j<8;j++)speech.trigger(4,1,1,1);
+            int peak=0,blocks=0;
+            while(speech.mix(wave)){
+                for(short v:wave)peak=Math.max(peak,Math.abs((int)v));
+                check(++blocks<250,"call ends");
+            }
+            check(peak>500&&peak<=29200&&blocks>35,"speech despite eight busy voices");
+            speech.silence();
+        }
+        System.out.println("PASS four calls, reserved channel, cooldown, peak and reset");
         MixBus.OutputWindow window=new MixBus.OutputWindow();
         int size=window.adjust(1440,2000,true);
         check(size==1920,"one block of recovery");
@@ -66,14 +83,15 @@ public class MixTest {
             }
             check(peak>3000,"silent FX "+names[k]);
         }
-        bus.stems[0]=pcm(a[0],"Sundae/pulse.pcm",0);
-        bus.stems[1]=pcm(a[0],"Sundae/duet.pcm",0);
-        check(bus.stems[0].limit()==360000&&bus.stems[1].limit()==320000,"8 bar stems");
-        bus.intensity=.56f;
+        bus.intensity=.36f;
         for(int k=0;k<MixBus.SONGS.length;k++){
             String song=MixBus.SONGS[k];
             ShortBuffer data=pcm(a[0],song+".pcm",0);
-            check(data.remaining()%2==0&&data.remaining()>=48000*40,song);
+            check(data.remaining()%2==0&&data.remaining()>=48000*(song.equals("win")?30:40),song);
+            if(MixBus.layered(k)){
+                bus.stems[k]=pcm(a[0],"Score/"+song+".pcm",0);
+                check(bus.stems[k].limit()*2==data.limit(),"sync "+song);
+            }
             bus.songs[k]=data;bus.select(song);
             int blanks=0;
             for(int i=0;i<data.remaining()/960+8;i++){
@@ -97,13 +115,14 @@ public class MixTest {
         for(int round=0;round<32;round++){
             bus.select(round%2==0?"boss_sundae":"boss");
             check(bus.mix(out),"boss clock");
-            bus.finish(4,.78f);
+            bus.select(round%2==0?"win":"loss");
+            bus.trigger(4,.78f,.78f,1);
             long first=bus.cueFrame;
             for(int i=0;i<36;i++)check(bus.mix(out),"continuous victory cue");
             bus.trigger(0,.2f,.2f,1);
             check(bus.cueFrame-first==36*MixBus.FRAMES,"continuous output cursor");
         }
-        System.out.println("PASS atomic boss-to-victory transition and cue clock");
-        System.out.println("PASS 18 effects, eight loops, stereo pan, rapid cues, stop/restart");
+        System.out.println("PASS continuous boss-to-result transition and cue clock");
+        System.out.println("PASS 18 effects, 12 loops, stereo pan, rapid cues, stop/restart");
     }
 }

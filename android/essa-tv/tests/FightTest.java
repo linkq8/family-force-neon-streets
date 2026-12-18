@@ -239,6 +239,7 @@ final class FightTest {
         check(f.lost&&!f.won&&f.health==0,"lose");f.start(false);
         check(f.health==MAX_HP&&!f.lost&&f.score==0&&f.wave==0,"restart");
         for(Hero hero:Hero.ALL)for(District district:District.ALL){
+            if(district==District.GULF)continue; // GulfTest drives the road controls
           f.hero=hero;
           int firstScore=0,firstTime=0,firstHp=0;
           for(int fps:new int[]{30,60,120}){
@@ -347,6 +348,7 @@ final class FightTest {
         check(f.travel&&f.health>0,"revive on clear");
         other.dx=1;ticks(f,50);check(f.wave==1&&!f.travel,"second player drives camera");
         for(District d:District.ALL)for(int count=2;count<=4;count++){
+            if(d==District.GULF)continue; // covered with the driving pilot
             Fight group=new Fight();group.lineup(Hero.ALL,count);group.district=d;group.start(false);
             for(int t=0;t<(group.sundae()?18000:5400)&&!group.won&&!group.lost;t++){
                 for(int i=0;i<count;i++){
@@ -381,7 +383,7 @@ final class FightTest {
         return f;
     }
     static void palaceAndMarket(){
-        check(District.ALL[1]==District.SUNDAE&&District.TRANSIT.legacyRank()==1,"campaign order");
+        check(District.ALL[1]==District.SUNDAE&&District.ALL[2]==District.GULF&&District.ALL[3]==District.TRANSIT&&District.TRANSIT.legacyRank()==1,"campaign order");
         for(District d:new District[]{District.MARKET,District.SUNDAE}){
             Fight f=arena(d,Hero.ESSA);
             f.foes[1].spawn(f.x+295,f.y,110,false,500);
@@ -422,7 +424,8 @@ final class FightTest {
         Fight f=arena(District.SUNDAE,Hero.ADAM);
         f.score=2000;f.defeated=10;f.wave=2;f.y=550;f.scroll=839;f.travel=true;f.x=500;f.dx=1;f.step();
         check(f.checkpoint==3&&f.song().equals("stage_sundae"),"falls checkpoint");
-        f.score+=500;f.defeated++;f.retry();
+        f.score+=500;f.defeated++;f.kills=8;f.power=0;f.retry();
+        check(f.kills==0&&f.attempts==1&&f.power>=70,"restore personal checkpoint");
         check(f.score==2000&&f.defeated==10&&f.wave==3&&f.scroll==840,"retry restores bank");
         f.wave=5;f.scroll=1679;f.travel=true;f.x=500;f.dx=1;f.step();
         check(f.checkpoint==6&&f.song().equals("boss_sundae"),"throne checkpoint");
@@ -435,5 +438,46 @@ final class FightTest {
             if(phase==2){check(boss.duet,"both heads");ticks(f,boss.wind+8);check(f.court.iceTime>0,"ice patch");ticks(f,6);}
         }
     }
-    public static void main(String[] args){palaceAndMarket();marketAnimation();strikeKeys();pacing();controllers();testContact();roster();market();fork();mainLoop();teamMode();System.out.println("PASS "+checks+" checks");}
+    static void rescue(){
+        Fight f=new Fight();f.lineup(Hero.ALL,2);f.start(false);
+        Fight p=f.team[1];p.health=0;p.action=DOWN;p.duration=85;p.x=f.x;p.y=f.y;
+        f.rest=90;ticks(f,53);check(p.health==0&&f.aid==53,"rescue timing");
+        ticks(f,1);check(p.health==p.hero.hp/2&&p.invincible>0&&f.rescues==1,"rescue");
+        p.kills=4;check(f.mvp()==1,"personal points");
+        f.won=true;check("S".equals(f.grade()),"damage rank");
+        f.attempts=12;check("C".equals(f.grade()),"retry penalty");
+    }
+    private static void districts(){
+        Fight f=arena(District.MARKET,Hero.ESSA);
+        check(f.coin&&f.tableLife==2,"market collectibles");
+        f.x=f.coinX;f.y=f.coinY;ticks(f,2);
+        check(!f.coin&&f.relics==1,"gold only once");
+        f.x=f.tableX-90;f.y=f.tableY;f.face=1;f.press(KICK);ticks(f,12);
+        check(f.tableLife==0&&f.tableDrop,"kick breaks stall");
+        f.x=f.tableX;int before=f.power;ticks(f,1);
+        check(!f.tableDrop&&f.power>=before+18,"stall power");
+        f=arena(District.MARKET,Hero.ADAM);f.charge=3;
+        f.foes[1].spawn(f.x+290,f.y,100,false,500);
+        f.press(PUNCH);ticks(f,9);
+        check(f.arcTicks>0&&f.foes[1].hp==79,"fourth contact conducts once");
+        f=arena(District.MARKET,Hero.SHAIKHA);f.foes[0].cold=2;
+        f.press(PUNCH);ticks(f,9);check(f.foes[0].ice>0,"third contact freezes");
+        f=arena(District.MARKET,Hero.SULAIMAN);f.press(PUNCH);ticks(f,9);
+        check(f.rush>0,"quick follow up");
+        f=arena(District.SUNDAE,Hero.ESSA);Enemy e=f.foes[0];
+        e.boss=true;e.hp=e.max/2;e.duet=true;
+        check(e.frostHead()&&e.frostLane(500,100)&&!e.frostLane(500,60),"frost fan lanes");
+        f.press(KICK);ticks(f,11);
+        check(e.split&&!e.frostHead()&&!e.duet&&e.broken>0,"disable second head and break armor");
+        for(int i=0;i<3;i++){
+            f=new Fight();f.district=District.ALL[i];f.won=true;
+            f.bossTicks=LIMITS[i]*60;f.relics=GOALS[i];
+            check(f.medals()==7,"three medals");
+            f.bossTicks++;f.fallen=true;check(f.medals()==4,"time and no-fall lost");
+            f.won=false;check(f.medals()==0,"no awards on loss");
+        }
+        System.out.println("PASS stalls, collection, hero abilities, split twin, nine goals");
+    }
+    public static void main(String[] args){
+        districts();rescue();palaceAndMarket();marketAnimation();strikeKeys();pacing();controllers();testContact();roster();market();fork();mainLoop();teamMode();System.out.println("PASS "+checks+" checks");}
 }

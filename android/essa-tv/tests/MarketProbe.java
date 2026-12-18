@@ -77,7 +77,7 @@ final class MarketProbe {
         final int first,underruns,firstVoice;
         final long zero;
         final StringBuilder rows=new StringBuilder("elapsed_ns,wave,audio_frames,underruns,fx_count,current_track,source_frame\n");
-        boolean sundae;
+        boolean sundae,gulf;
         int last,stops,changes,fx,market,boss;
         double worst,rate;
         long when;
@@ -91,7 +91,12 @@ final class MarketProbe {
         }
         void sample(int wave,boolean force)throws Exception{
             if(!force&&System.nanoTime()-when<250_000_000L)return;
-            int cursor=track.getPlaybackHeadPosition()-first;
+            // A stalled Android audio service can replace the sink between samples.
+            // Keep the trace and fail continuity, rather than losing the entire run.
+            if(sink.get(engine)!=track){changes++;return;}
+            int cursor;
+            try{cursor=track.getPlaybackHeadPosition()-first;}
+            catch(IllegalStateException disconnected){changes++;return;}
             long now=System.nanoTime(),elapsed=now-zero;
             if(sink.get(engine)!=track||track.getPlayState()!=AudioTrack.PLAYSTATE_PLAYING)changes++;
             if(cursor<=last&&now-when>200_000_000L)stops++;
@@ -101,8 +106,12 @@ final class MarketProbe {
                 offset=active<0?-1:head[active]/2;
                 fx=voice.getInt(bus)-firstVoice;
             }
-            if(active==(sundae?6:1))market++;
-            if(active==(sundae?7:5))boss++;
+            if(gulf){
+                if(active==8)market++;if(active==9)boss++;
+            }else{
+                if(active==(sundae?6:1))market++;
+                if(active==(sundae?7:5))boss++;
+            }
             if(elapsed>500_000_000L)worst=Math.max(worst,Math.abs(cursor/48.0-elapsed/1e6));
             rows.append(elapsed).append(',').append(wave).append(',').append(cursor).append(',')
                 .append(track.getUnderrunCount()-underruns).append(',').append(fx).append(',')
@@ -110,7 +119,7 @@ final class MarketProbe {
             last=cursor;when=now;rate=cursor/(elapsed/1e9*MixBus.HZ);
         }
         void report(String tag)throws Exception{
-            int misses=track.getUnderrunCount()-underruns;
+            int misses=sink.get(engine)==track?track.getUnderrunCount()-underruns:-1;
             try(PrintWriter p=new PrintWriter(new FileOutputStream(RenderProbe.ROOT+tag+"-sound.csv"))){p.print(rows);}
             System.out.printf(Locale.US,"SOUND elapsed=%.3f played=%.3f rate=%.5f maxSkewMs=%.2f underruns=%d stalls=%d changed=%d marketSamples=%d bossSamples=%d effects=%d%n",
                 (when-zero)/1e9,last/48000.,rate,worst,misses,stops,changes,market,boss,fx);
