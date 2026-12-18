@@ -190,7 +190,15 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
         final Audio audio;
         DisplayArt display;
         final Paint loading=new Paint(Paint.ANTI_ALIAS_FLAG);
-        int medals;
+        int medals,cleared,contracts;
+        boolean expert;
+        final int[] records=new int[36];
+        boolean unlocked(){return cleared==511;}
+        String rankKey(int index){return (expert?"elite.best.":"arcade.best.")+index;}
+        void loadRecords(){
+            for(int i=0;i<records.length;i++)records[i]=prefs.getInt(rankKey(i),0);
+        }
+        String stageKey(){return (f.elite?"elite.":"")+f.district.asset;}
         static final String[] SUITS={"ORIGINAL","SAPPHIRE","AMBER","DUSK"};
         final SharedPreferences prefs;
         int reveal;
@@ -212,8 +220,11 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
                     android.content.pm.PackageManager.FEATURE_TOUCHSCREEN));
             prefs=settings;touch.bind(prefs);
             stage=Math.max(0,Math.min(District.ALL.length-1,prefs.getInt("lastRoute",0)));
+            cleared=prefs.getInt("cleared",0)&511;
+            contracts=prefs.getInt("contracts",0)&511;
+            expert=unlocked()&&prefs.getBoolean("expert",false);loadRecords();
             medals=prefs.getInt("districtMedals",0)&0x7ffffff;
-            f.suit=Math.max(0,Math.min(Math.min(3,Integer.bitCount(medals)/3),prefs.getInt("suit",0)));
+            f.suit=Math.max(0,Math.min(Math.min(3,(Integer.bitCount(medals)+Integer.bitCount(contracts))/3),prefs.getInt("suit",0)));
             f.hero=Hero.saved(prefs.getString("hero","ESSA"));
             for(Hero h:Hero.ALL)best[h.ordinal()]=prefs.getInt(h.scoreKey,0);
             high=best[f.hero.ordinal()];
@@ -270,7 +281,7 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
         String saveSlot;
         int persisted;
         boolean continuing,bridge;
-        String slot(int district){return RunSave.key(district,crew.picks,crew.size);}
+        String slot(int district){return (expert?"elite.":"")+RunSave.key(district,crew.picks,crew.size);}
         private void checkpoint(){
             if(saveSlot==null||f.checkpoint<=persisted||f.won||f.lost)return;
             String bytes=RunSave.encode(f);
@@ -284,6 +295,7 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             f.district=training?District.MARKET:District.ALL[stage];
             f.lineup(crew.picks,crew.size);
             display.load(f.district);
+            f.elite=expert&&!training&&!trainingMode;
             f.start(training);
             continuing=false;persisted=0;
             saveSlot=trainingMode||training?null:slot(stage);
@@ -295,10 +307,20 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
                     if(continuing)persisted=f.checkpoint;
                 }
             }
+            if(saveSlot!=null){
+                String parcel="next."+saveSlot;
+                int grant=prefs.getInt(parcel,0);
+                if(grant!=0){
+                    // A checkpoint supersedes the award. Direct selection and retries
+                    // deliberately start without it, even after exiting the result screen.
+                    prefs.edit().remove(parcel).apply();
+                    if(bridge&&!continuing)f.receive(grant);
+                }
+            }
             if(trainingMode&&!training)f.trainBoss();
             reveal=0;record=false;
             if(f.gulf!=null)f.gulf.audio=audio;
-            high=prefs.getInt(f.district.asset,0);
+            high=prefs.getInt(stageKey(),0);
             change(trainingMode?GAME:INTRO);
         }
         String[] rows(){
@@ -363,8 +385,9 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
                     else if(choice==4)getContext().startActivity(new android.content.Intent(getContext(),com.familyforce.updates.UpdateActivity.class));
                     else if(choice==5){if(touch.visible){touch.clear();touch.editing=true;invalidate();}}
                     else if(choice==6){
-                        f.suit=(f.suit+1)%(Math.min(3,Integer.bitCount(medals)/3)+1);
-                        prefs.edit().putInt("suit",f.suit).apply();invalidate();
+                        f.suit=(f.suit+1)%(Math.min(3,(Integer.bitCount(medals)+Integer.bitCount(contracts))/3)+1);
+                        if(unlocked()&&f.suit==0&&previous!=PAUSE){expert=!expert;loadRecords();}
+                        prefs.edit().putInt("suit",f.suit).putBoolean("expert",expert).apply();invalidate();
                     }else if(choice==7){
                         crt=!crt;prefs.edit().putBoolean("crt",crt).apply();invalidate();
                     }else back();
@@ -584,9 +607,22 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
             record=f.won&&f.score>high;
             if(f.won){
                 SharedPreferences.Editor editor=prefs.edit();
-                if(saveSlot!=null)editor.remove(saveSlot);
+                if(saveSlot!=null){
+                    editor.remove(saveSlot);
+                    if(stage+1<District.ALL.length){
+                        String parcel="next."+slot(stage+1);
+                        if(f.parcel()==0)editor.remove(parcel);else editor.putInt(parcel,f.parcel());
+                    }
+                }
                 editor.putInt("lastRoute",Math.min(stage+1,District.ALL.length-1));
-                if(record){high=f.score;editor.putInt(f.district.asset,high);}
+                if(record){high=f.score;editor.putInt(stageKey(),high);}
+                cleared|=1<<stage;
+                if(f.contract())contracts|=1<<stage;
+                editor.putInt("cleared",cleared).putInt("contracts",contracts);
+                for(int i=0;i<f.players;i++){
+                    int idx=stage*4+f.team[i].hero.ordinal();
+                    if(f.score>records[idx]){records[idx]=f.score;editor.putInt(rankKey(idx),f.score);}
+                }
                 if(f.score>best[f.hero.ordinal()]){
                     best[f.hero.ordinal()]=f.score;editor.putInt(f.hero.scoreKey,f.score);
                 }
@@ -599,8 +635,9 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
         }
         void tick(){
             if(screen!=GAME||screenAge==0)gainAge=dodgeAge=counterAge=0;
-            int before=f.score, parry=f.parries,dodge=f.dodges;
+            int before=f.score, parry=f.parries,dodge=f.dodges,collected=f.secured;
             advanceArena();
+            if(screen==GAME&&collected==0&&f.secured>=Fight.COOL)audio.play(Audio.CONFIRM,f.moduleX,1.17f);
             if(screen==GAME&&f.checkpoint>persisted&&saveSlot!=null)checkpoint();
             if(screen!=GAME||reveal>0)return;
             if(gainAge>0)--gainAge;
@@ -616,6 +653,7 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
         }
         private void advanceArena(){
             animation++;screenAge++;
+            if(screen==INTRO&&screenAge==1&&f.carry!=0)audio.play(Audio.FULL,640,1.13f);
             if(screen==INTRO&&screenAge>=(f.enhanced()||f.gulf!=null?270:96)){change(GAME);return;}
             if(screen!=GAME)return;
             if(reveal>0){reveal--;return;}
@@ -636,9 +674,11 @@ public final class EssaActivity extends Activity implements InputManager.InputDe
                 for(Gulf.Driver d:road.team)if(d.hurt==12||f.breakup.age==Breakup.CORE&&d.hp>0)
                     rumble(d.seat,d.hp==0||road.finish>0?3:2);
                 if(!boss&&road.boss!=null)challenge();
+                if(road.carrierBeat==128)audio.tracks.accent(470);
                 float pressure=road.boss==null?.08f+road.section*.1f:.27f+road.boss.phase*.23f;
                 for(Gulf.Driver d:road.team)if(d.hp>0&&d.hp<30){pressure+=.16f;break;}
                 if(road.boss!=null)pressure=Math.max(pressure,.24f+.76f*(1-road.boss.hp/road.boss.max));
+                if(road.carrierBeat>0)pressure=Math.max(pressure,.85f);
                 audio.tracks.intensity(road.finish>0?0:pressure);
                 if(f.won||f.lost)result();
                 return;

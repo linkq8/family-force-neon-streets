@@ -113,7 +113,7 @@ final class HeroArt {
         if(fabric&&alpha==255&&(hero==Hero.SULAIMAN||hero==Hero.SHAIKHA)
                 &&(f.action==Fight.FREE||f.action==Fight.LEAP||f.action==Fight.DASH))
             drape.pose(c,k.page,k.source,target,ink,hero,height,f.clock,separateLeft?1:-1,
-                f.action==Fight.FREE?(f.moving?.72f:0):1);
+                f.action==Fight.FREE?(f.moving?.72f:.18f+.14f*(float)Math.sin(f.clock*.049+hero.ordinal())):1);
         else c.drawBitmap(k.page,k.source,target,ink);
         c.restoreToCount(state);
     }
@@ -126,7 +126,11 @@ final class HeroArt {
                     key=MarketMotion.heroStep(f.hero,f.walk,f.face);
                     y-=MarketMotion.lift(f.walk)*f.hero.scale;
                 }
-                else height+=1.1f*(float)Math.sin(f.clock*.105);
+                else{
+                    height+=1.6f*(float)Math.sin(f.clock*.085+f.hero.ordinal());
+                    int beat=(f.clock+f.hero.ordinal()*71)%320;
+                    if(beat>=281&&beat<302&&f.lead.breakup.age==0)key=4;
+                }
                 break;
             case Fight.PUNCH:
             case Fight.KICK:

@@ -153,12 +153,16 @@ public class RenderProbe {
         v.crew.reset(-1,players==1?Hero.SHAIKHA:Hero.ESSA);
         for(int i=1;i<players;i++)if(!v.crew.join(24+i))throw new AssertionError("join");
         v.screen=EssaActivity.Arena.SELECT;v.stage=v.choice=0;
-        int cleared=0;
+        int cleared=0,expected=0;
         for(int i=0;i<9;i++){
             if(i>0)for(int n=0;n<27;n++)v.tick();
             MarketProbe.tap(v,66);
             if(v.screen!=EssaActivity.Arena.INTRO||v.stage!=i||v.f.players!=players)throw new AssertionError("stage "+i+" "+v.stage+" "+v.screen);
             if(i>0&&!v.bridge)throw new AssertionError("missing transfer");
+            if(v.f.carry!=(expected&7)||v.f.sourceSeat!=(expected>>>3)||
+                    v.prefs.getInt("next."+v.saveSlot,0)!=0)
+                throw new AssertionError("award consumption "+i);
+            System.out.println("TRANSFER "+i+" award="+v.f.carry+" seat="+v.f.sourceSeat);
             for(int n=0;n<30;n++)v.tick();
             if(players==1&&i>0)capture(v,"bridge-"+i);
             MarketProbe.tap(v,66);
@@ -180,9 +184,24 @@ public class RenderProbe {
             System.out.println("TOUR "+players+"P "+v.f.district+" won="+v.f.won+" kills="+v.f.defeated+" grade="+v.f.grade()+" score="+v.f.score);
             if(!v.f.won||!core||!entered||v.screen!=EssaActivity.Arena.RESULT||!v.prefs.getString(v.saveSlot,"").isEmpty())
                 throw new AssertionError("completion "+i+" "+v.f.won+" "+core+" "+entered);
+            for(int seat=0;seat<players;seat++){
+                if(v.records[i*4+v.f.team[seat].hero.ordinal()]!=v.f.score)throw new AssertionError("personal best");
+            }
+            expected=v.f.parcel();
+            if(i<8&&v.prefs.getInt("next."+v.slot(i+1),0)!=expected)
+                throw new AssertionError("pending award "+i);
+            if(v.unlocked()!=(i==8))throw new AssertionError("early difficulty");
             if(i==7||i==8)capture(v,"rank-"+players+"-"+i);
             cleared++;
         }
+        v.screen=EssaActivity.Arena.GUIDE;v.previous=EssaActivity.Arena.HOME;v.choice=6;v.screenAge=60;
+        String normal=v.slot(0);
+        for(int k=0;k<4&&!v.expert;k++)MarketProbe.tap(v,66);
+        if(!v.expert||normal.equals(v.slot(0))||v.records[v.f.hero.ordinal()]!=0)throw new AssertionError("expert isolation");
+        capture(v,"expert-"+players);
+        v.screen=EssaActivity.Arena.SELECT;v.choice=2;v.screenAge=60;
+        capture(v,"select-"+players);
+        System.out.println("PASS unlock, personal stage records and separate expert progression");
         System.out.println("PASS "+cleared+" stages, eight bridges and saved routes "+players+"P");
     }
     static void update()throws Exception{

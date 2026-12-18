@@ -58,7 +58,7 @@ final class Gulf {
     };
     static final class Driver {
         final int id,seat,model;
-        int port;
+        int port,cover;
         final Car car;
         final float scale;
         float x,y,z,vy,stick,target;
@@ -86,10 +86,11 @@ final class Gulf {
         float x,y,cy,hp,max,tx,ty,tc;
         int k,id,row,age,wait,tell,pattern,count,phase,passed,chill,hit,shotTick;
         float firedX,firedY;
+        boolean carrier,formation;int sub,aimSeat;
         int lastSeat,lastTick,nextPair;boolean ram,rear;float leftGun,rightGun;int nextRamp,freeze;
     }
     static final class Shot {
-        int owner,kind,age,offset;
+        int owner,kind,age,offset,tracker;
         float x,y,vx,vy,power;
         boolean pierce,charged,air,ramp;int duo;
         // A fixed bot slot is only hit once per projectile. Slots rotate on reuse.
@@ -108,7 +109,8 @@ final class Gulf {
     final Prop[] traps=new Prop[24],items=new Prop[48];
     final Flash[] effects=new Flash[40];
     final float rail;
-    int lossDelay;
+    int lossDelay,firstCarrier,carrierBeat;
+    boolean coolant;
     int tick,section,level=1,gears,charge,burst,score,kills,streak,best,near,hits,finish,hintTime;
     boolean won,lost;
     float speed,scroll;
@@ -213,6 +215,7 @@ final class Gulf {
     }
     void hurt(Driver p,int n){
         if(p.hp==0||p.inv>0||p.shield>0||finish>0)return;
+        if(encounter.elite)n+=3;
         p.hurt=12;p.loss+=min(p.hp,n);p.hp=max(0,p.hp-n);p.inv=75;streak=0;charge=max(0,charge-2);
         sound(HURT);fx(p.x+27,p.y-p.z-57,98,false);
         if(p.hp==0){
@@ -240,11 +243,12 @@ final class Gulf {
             return;
         }
     }
-    void spawn(int k,int row,float x){
+    Bot spawn(int k,int row,float x){
         for(int i=0;i<bots.length;i++){
             Bot b=bots[botIndex++%bots.length];
             if(b.hp>0)continue;
             b.x=x;b.y=lanes[row];b.cy=b.y-rail;b.k=k;b.row=row;b.id=++serial;
+            b.carrier=b.formation=false;b.sub=0;b.aimSeat=0;
             b.lastSeat=-1;b.nextPair=0;b.rear=x<0;b.ram=false;b.freeze=b.hit=b.chill=b.age=b.count=b.pattern=b.tell=b.passed=b.phase=0;
             b.max=b.hp=k==BOSS?2680+1160*(team.length-1):HP[k]*(1+.11f*(team.length-1));
             b.wait=k==BOSS?98:95+row*7;
@@ -252,8 +256,9 @@ final class Gulf {
                 boss=b;b.leftGun=b.rightGun=b.hp*.1675f;tell("DESTROY BOTH SIDE CANNONS");sound(ALERT);
                 for(Driver p:team){p.hp=max(55,p.hp);p.revive=0;}
             }
-            return;
+            return b;
         }
+        return null;
     }
     private void schedule(){
         int n=lanes.length,party=team.length;
@@ -263,13 +268,29 @@ final class Gulf {
             for(Shot s:shots)s.power=0;
             for(Prop h:traps)h.hp=0;
             for(Prop h:items)h.hp=0;
-            shotLimit=0;spawn(BOSS,1,1420);encounter.bankRelics=encounter.relics;checkpoint=new Save(this);return;
+            shotLimit=0;spawn(BOSS,1,1420);encounter.bankTeam();encounter.bankRelics=encounter.relics;checkpoint=new Save(this);return;
         }
         if(tick>duration)return;
         if(tick==40){spawn(0,1,1250);prop(items,GEAR,1120,lanes[1],0);}
         if(tick>=175&&tick<duration-350&&tick>=nextWave){
             int interval=134-10*(party-1),i=(tick-175)/interval,row=(i*5+i/3+route)%n,k=CYCLE[(i+3*route)%CYCLE.length];
-            spawn(k,row,1420);
+            Bot leader=spawn(k,row,1420);
+            if(leader!=null){
+                if(route==0&&k==2&&i%2==1){
+                    leader.carrier=true;leader.hp=leader.max*=1.44f;
+                    if(firstCarrier==0){firstCarrier=leader.id;carrierBeat=128;}
+                    tell(coolant?"CRYO   /   HIT THE CARRIER":"CARRIER   /   STOP THE DROP");
+                }
+                if(route==1&&k==1)leader.sub=74;
+                if(route==2&&i%8==3){
+                    leader.formation=true;
+                    for(int wing=-1;wing<=1;wing+=2){
+                        Bot escort=spawn(0,(row+n+wing)%n,1560);
+                        if(escort!=null){escort.formation=true;escort.wait+=55;}
+                    }
+                    tell("V FORMATION");
+                }
+            }
             if(party>1&&i%3==1||section>=2&&i%6==2)spawn((k+1)%3,(row+1)%n,1540);
             if(party==4&&i%4==2)spawn(0,(row+2)%n,1620);
             if(i%9==5){spawn(1,(row+1)%n,-145);sound(WARN);}nextWave=tick+interval;
@@ -308,13 +329,16 @@ final class Gulf {
             }
         }
     }
+    // Wheel contact and render share the launch rail, including the flat lip.
+    static final float TOE=-91, RISE=55, GRADE=.315f;
+    static float surface(float x){return Fight.clamp((x-TOE)*GRADE,0,RISE);}
     private void incline(Driver p){
         p.z=p.angle=0;
         for(Prop h:traps)if(h.hp>0&&h.kind==RAMP&&(h.passed&(1<<p.seat))==0&&abs(h.y-p.y)<42){
             float dx=p.x-h.x;
             if(dx< -174||dx>66)continue;
             float a=(p.car.ax-p.car.x-p.car.w*.5f)*p.scale,b=(p.car.bx-p.car.x-p.car.w*.5f)*p.scale;
-            float back=Fight.clamp((dx+a+91)*.315f,0,55),front=Fight.clamp((dx+b+91)*.315f,0,55);
+            float back=surface(dx+a),front=surface(dx+b);
             p.z=back-(front-back)*a/(b-a);p.angle=-(float)atan2(front-back,b-a);
             if(dx>=52){h.passed|=1<<p.seat;p.ramp=h.serial;p.ringCoins=0;jump(p,true);score+=70;}
             return;
@@ -347,6 +371,12 @@ final class Gulf {
         float v=p.slow>0?3.8f:7.6f;
         p.vy+=((p.drag?Fight.clamp((p.target-p.y)*.28f,-v,v):p.stick*v)-p.vy)*.4f;
         p.y=Fight.clamp(p.y+p.vy,lanes[0],lanes[lanes.length-1]);
+        if(p.cover>0)p.cover--;
+        if(route==1&&p.jump==0&&p.shield==0){
+            for(Prop h:traps)if(h.hp>0&&h.kind==OIL&&abs(h.x-p.x)<136&&abs(h.y-p.y)<105){
+                p.y=Fight.clamp(p.y+Fight.clamp((h.y-p.y)*.045f,-2,2),lanes[0],lanes[lanes.length-1]);
+            }
+        }
         if(p.jumpRequest){jump(p,false);p.jumpRequest=false;}
         if(p.jump==0)incline(p);
         if(p.jump>0){
@@ -370,6 +400,10 @@ final class Gulf {
             +(section==1?(float)(exp(-(surface%226)/49)*sin(surface%226*.086)*3.5):0);
         if(route!=0&&p.jump==0&&p.angle==0){
             p.bounce=(route==1?4:6)*(float)sin(.072*tick+p.seat);
+            if(route==1&&boss==null){
+                float crest=max(0,(float)sin(surface*.0095+p.y*.003));
+                p.bounce-=14*crest*crest;
+            }
             p.angle=(route==1?.018f:-.01f)*(route==1?(float)cos(.072*tick+p.seat):p.vy);
         }
         float goal=team.length==1?191:144+p.seat%2*164;
@@ -389,7 +423,7 @@ final class Gulf {
             if(s.power!=0)continue;
             shotLimit=max(shotLimit,i+1);
             s.x=x;s.y=y;s.vx=vx;s.vy=vy;s.owner=owner;s.power=power;
-            s.offset=0;s.hits=0;s.age=s.duo=0;s.air=s.ramp=s.charged=s.pierce=false;s.kind=0;
+            s.tracker=-1;s.offset=0;s.hits=0;s.age=s.duo=0;s.air=s.ramp=s.charged=s.pierce=false;s.kind=0;
             return s;
         }
         throw new IllegalStateException("shot budget");
@@ -459,7 +493,7 @@ final class Gulf {
     // The sight line and projectile use the same muzzle, including rear
     // attackers and the two alternating barrels on the ship and fortress.
     float barrelX(Bot b){
-        if(route==0)return b==boss&&b.phase==0?gunX(b,b.leftGun>0&&b.count%2==0):b.x-38;
+        if(route==0)return b==boss&&b.phase==0?gunX(b,b.leftGun>0&&b.count%2==0):b.x-(b.carrier?49:38);
         float reach=b==boss?(route==1?1.37f:1.28f):route==1?(b.k==0?.72f:.69f):(b.k==0?.84f:.43f);
         return b.x+rail*(b.rear?reach:-reach);
     }
@@ -489,7 +523,8 @@ final class Gulf {
                 float speed=big?7.6f:6.7f;
                 for(int i=-spread;i<=spread;i++){
                     double a=angle+i*.17;
-                    allocate(-1,ox,oy,(float)cos(a)*speed,(float)sin(a)*speed,big?12:8);
+                    Shot missile=allocate(-1,ox,oy,(float)cos(a)*speed,(float)sin(a)*speed,big?12:8);
+                    if(route==2&&i==0&&(big||b.k==1||b.formation))missile.tracker=b.aimSeat;
                 }
                 sound(ENEMY);
             }
@@ -500,9 +535,10 @@ final class Gulf {
         if(living==0)return;
         int target=(b.id+b.count)%living;
         for(Driver p:team)if(p.hp>0&&target--==0){
-            b.tx=p.x;b.ty=p.y;b.tc=p.y-rail*(route==0?.52f:1);break;
+            b.aimSeat=p.seat;b.tx=p.x;b.ty=p.y;b.tc=p.y-rail*(route==0?.52f:1);break;
         }
         b.pattern=big?(b.phase==1&&b.count%2==1?1:b.phase==2&&b.count%2==1?3:0):b.k==2?1:b.k==0&&b.id%2==1?2:0;
+        if(big&&b.leftGun<=0&&b.rightGun>0&&b.count%2==1)b.pattern=1;
         if(b.pattern==2)b.ty=b.y;
         if(big&&route==2&&b.phase==1)b.pattern=b.count%3==2?0:3;
         if(big&&route==1&&b.phase==1&&b.count%3==1)prop(traps,MINE,b.x+160,lanes[(b.row+1)%lanes.length],0);
@@ -510,8 +546,19 @@ final class Gulf {
         if(big)sound(CHARGE);
     }
     private void advance(Bot b){
-        b.age++;if(b.hit>0)b.hit--;
+        if(b.hit>0)b.hit--;
         if(b.freeze>0){b.freeze--;return;}
+        b.age++;
+        if(b.sub>0){
+            b.sub--;b.x-=4.8f;b.cy=b.y-rail+min(1,b.sub/30f)*rail;
+            if(b.sub==0){fx(b.x,b.cy,64,false);b.wait=40;}
+            return;
+        }
+        if(b.carrier&&b.age==92){
+            int row=(b.row+1)%lanes.length;
+            Bot drop=spawn(0,row,b.x+95);
+            if(drop!=null){drop.wait=67;fx(drop.x,drop.cy,82,false);sound(WARN);}
+        }
         if(b.chill>0&&--b.chill%2==1)return;
         if(b==boss){
             int phase=b.rightGun>0?0:b.hp<=b.max*.33f?2:1;
@@ -532,12 +579,20 @@ final class Gulf {
                 prop(traps,RAMP,b.count==0?900:1290,lanes[1],0);b.nextRamp=b.age+207;
             }
         }else if(b.rear){
-            b.x+=5.5f;if(b.x>=975){b.rear=false;b.wait=27;b.passed=0;}return;
+            b.x+=5.5f;
+            if(route==0&&b.age>79&&b.age<127){
+                b.y+=Fight.clamp(lanes[(b.row+1)%lanes.length]-b.y,-3,3);b.cy=b.y-rail;
+                if(b.age==126)b.row=(b.row+1)%lanes.length;
+            }
+            if(b.x>=975){b.rear=false;b.wait=27;b.passed=0;}return;
         }else{
             b.x-=b.ram?7.8f:b.x>980?4.6f:b.k==2?1.8f:2.45f;
             if(b.x< -155){b.hp=0;return;}
             if(b.tell==0&&!b.ram&&b.k==1&&b.age==106)b.row=(b.row+1)%lanes.length;
-            if(b.tell==0)b.y+=Fight.clamp(lanes[b.row]-b.y,-3,3);
+            if(b.tell==0){
+                float drift=b.formation?34*(float)sin(.039*b.age):0;
+                b.y+=Fight.clamp(lanes[b.row]+drift-b.y,-3,3);
+            }
         }
         b.cy=b.y-rail;attack(b);
         if(b!=boss)for(Driver p:team){
@@ -558,7 +613,7 @@ final class Gulf {
     }
     private void impact(Shot s,Bot b){
         if(b.lastSeat>=0&&b.lastSeat!=s.owner&&tick-b.lastTick<=8&&tick>=b.nextPair){
-            score+=90;b.nextPair=tick+70;encounter.pairMask=(1<<s.owner)|(1<<b.lastSeat);fx(b.x,b.cy,46,false);
+            score+=90;b.nextPair=tick+70;encounter.teamPlay((1<<s.owner)|(1<<b.lastSeat),90);fx(b.x,b.cy,46,false);
         }
         b.lastSeat=s.owner;b.lastTick=tick;
         s.hits|=1L<<(b.id&63);hits++;b.hit=s.charged?8:5;
@@ -582,6 +637,10 @@ final class Gulf {
         if(team[s.owner].id==2&&b!=boss){
             if(route==1)b.freeze=35;else b.chill=route==2?28:65;
         }
+        if(coolant&&b.carrier&&b.id==firstCarrier){
+            coolant=false;b.freeze=120;fx(b.x,b.cy,88,false);sound(POWER);
+            tell("CRYO   /   DROP DELAYED");
+        }
         fx(s.x,s.y,s.kind==ROCKET?100:s.charged?80:47,false);
         if(b.hp==0){
             if(s.air&&b!=boss){team[s.owner].airKills++;score+=180;tell("AIR STRIKE   +180");sound(NEAR);}
@@ -591,6 +650,11 @@ final class Gulf {
     private void flight(Shot s){
         if((s.owner>=0||route!=0)&&s.age++==0)return;
         if(s.owner>=0&&team[s.owner].model==8&&s.vx<37)s.vx+=1.75f;
+        if(s.tracker>=0){
+            Driver mark=team[s.tracker];
+            if(s.age>58||mark.hp<=0||mark.cover>0||s.x<mark.x+260)s.tracker=-1;
+            else s.vy=Fight.clamp(s.vy+Fight.clamp((mark.y-rail-mark.z-s.y)*.007f,-.14f,.14f),-3.5f,3.5f);
+        }
         s.x+=s.vx;s.y+=s.vy;if(s.age==2)s.y+=s.offset;
         if(s.x< -60||s.x>1450||s.y<=0||s.y>=760){s.power=0;return;}
         if(s.owner<0){
@@ -608,7 +672,7 @@ final class Gulf {
             s.power=0;return;
         }
         for(Bot b:bots){
-            if(b.hp<=0||b.x>1350||(s.hits&(1L<<(b.id&63)))!=0||
+            if(b.hp<=0||b.sub>25||b.x>1350||(s.hits&(1L<<(b.id&63)))!=0||
                 (b==boss?!contact(s,b):abs(s.x-b.x)>49||abs(s.y-b.cy)>44))continue;
             impact(s,b);
             if(finish>0)return;
@@ -644,7 +708,10 @@ final class Gulf {
                     h.passed|=bit;
                     if(h.kind==GATE&&rise(h)<.4f)continue;
                     else if(p.z>=44){score+=140;near++;p.near++;sound(NEAR);}
-                    else if(h.kind==OIL){if(p.shield==0)p.slow=54;}
+                    else if(h.kind==OIL){
+                        if(route==2){p.cover=90;score+=95;tell("CLOUD COVER   /   LOCK BROKEN");}
+                        else if(p.shield==0)p.slow=route==1?28:54;
+                    }
                     else hurt(p,h.kind==MINE?14:12);
                 }else if(dx< -72){
                     h.passed|=bit;
@@ -703,6 +770,8 @@ final class Gulf {
             if(++finish>164)won=true;
             return;
         }
+        if(carrierBeat>0)carrierBeat--;
+        if(tick>=920)coolant=false;
         tick++;if(hintTime>0)hintTime--;if(burst>0)burst--;
         if(nitro>0)nitro--;if(beam>0)beam--;
         speed=cruise(tick)*(1+.09f*Fight.clamp(nitro/35f,0,1));scroll+=speed;

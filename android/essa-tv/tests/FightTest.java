@@ -480,6 +480,9 @@ final class FightTest {
         check(e.frostHead()&&e.frostLane(500,100)&&!e.frostLane(500,60),"frost fan lanes");
         f.press(KICK);ticks(f,11);
         check(e.split&&!e.frostHead()&&!e.duet&&e.broken>0,"disable second head and break armor");
+        check(f.dropTime>0&&f.notice.equals(Fight.OFFER[Fight.COOL]),"split presents pickup choice");
+        f.x=f.moduleX;f.y=f.moduleY;ticks(f,12);
+        check(f.dropTime==0&&f.secured==Fight.COOL,"pickup by movement alone");
         for(int i=0;i<3;i++){
             f=new Fight();f.district=District.ALL[i];f.won=true;
             f.bossTicks=LIMITS[i]*60;f.relics=GOALS[i];
@@ -540,8 +543,73 @@ final class FightTest {
         }
         System.out.println("PASS nine durable checkpoints, corruption and training isolation");
     }
+    static void tacticsAndCover(){
+        Fight f=arena(District.HARBOR,Hero.ESSA);
+        Enemy shield=f.foes[1],foe=f.foes[0];
+        shield.spawn(f.x+93,f.y,100,false,200);shield.role=1;
+        f.press(PUNCH);ticks(f,9);
+        check(foe.hp==500&&shield.hp<100,"front guard protects target");
+        f=arena(District.PALACE,Hero.SULAIMAN);foe=f.foes[0];
+        foe.hp=130;foe.wait=200;
+        Enemy repair=f.foes[1];repair.spawn(f.x+294,f.y+54,100,false,195);repair.role=2;
+        ticks(f,90);check(repair.repair==0&&foe.hp==142,"single repair budget");
+        f=arena(District.HARBOR,Hero.ESSA);f.wave=1;
+        f.crateX=f.x+94;f.crateY=f.y;f.press(KICK);ticks(f,12);
+        check(f.boost>0&&f.crateHits==2,"hidden crate");
+        f=new Fight();f.district=District.TRANSIT;f.lineup(Hero.ALL,2);f.start(false);
+        Fight mate=f.team[1];foe=f.foes[0];
+        foe.spawn(f.x+132,f.y,500,false,100);foe.face=-1;foe.state=STRIKE;foe.age=7;
+        mate.x=f.x+36;mate.y=f.y;mate.guard=true;mate.face=1;
+        f.step();
+        check(f.health==f.hero.hp&&mate.capacitor==1&&f.bestDuo()==3,"intercept for teammate");
+        f.start(false);foe.spawn(f.x+120,f.y,500,false,100);
+        foe.z=80;foe.loft=23;foe.launcher=f;foe.state=RECOIL;
+        mate.action=LEAP;mate.age=16;mate.duration=34;mate.y=f.y;mate.x=f.x;mate.face=1;
+        f.step();check(foe.hp==441&&f.bestDuo()==3&&foe.loft==0,"aerial relay");
+        f=arena(District.TRANSIT,Hero.ESSA);f.elite=true;
+        foe=f.foes[0];foe.state=STRIKE;foe.age=7;foe.face=-1;f.step();
+        check(f.damageTaken==14,"expert damage");
+        System.out.println("PASS shield, one repair, cache, team cover, aerial relay, expert cost");
+    }
+    static void arcade(){
+        for(District d:District.ALL)if(!d.vehicle()){
+            for(Hero hero:Hero.ALL){
+                Fight f=arena(d,hero);
+                check(f.specialCost()==50&&f.sync==45,"shared move cost "+d);
+                Enemy e=f.foes[0];e.x=1170;e.ice=46;
+                f.press(PUNCH);ticks(f,14);
+                check(e.hp==500&&f.shards==0&&!f.notice.equals("SHATTER"),"ice miss "+d);
+            }
+            Fight f=arena(d,Hero.SHAIKHA);
+            f.foes[0].ice=46;f.foes[1].spawn(f.x+251,f.y,120,false,300);
+            f.press(PUNCH);ticks(f,9);
+            check(f.shards>0&&f.foes[1].hp==106,"real shatter splash "+d);
+            f=arena(d,Hero.SHAIKHA);f.press(BURST);ticks(f,14);
+            check(f.skate>0&&f.foes[0].ice>0,"frost patch "+d);
+            f=arena(d,Hero.ADAM);Enemy e=f.foes[0];
+            e.face=-1;e.state=STRIKE;e.age=7;f.guard=true;f.step();
+            check(f.capacitor==1&&f.health==f.hero.hp,"guard charge "+d);
+            f.guard=false;f.freeze=0;f.foes[1].spawn(f.x-150,f.y,200,false,500);
+            f.press(BURST);ticks(f,15);
+            check(f.capacitor==0&&f.foes[1].hp<200,"nova hits behind "+d);
+            f=arena(d,Hero.SULAIMAN);f.press(BURST);ticks(f,8);
+            check(f.z>20&&f.rush>0,"air dash "+d);
+            f=arena(d,Hero.ESSA);f.combo=11;f.comboTime=67;f.dy=-1;f.press(PUNCH);
+            ticks(f,16);check(f.foes[0].loft>0,"up launcher "+d);
+            f=arena(d,Hero.ESSA);f.combo=11;f.comboTime=48;f.press(PUNCH);f.step();
+            check(f.finish==5,"delayed third hit "+d);
+            f=arena(d,Hero.ESSA);f.combo=11;f.comboTime=67;f.dy=1;f.press(PUNCH);f.step();
+            check(f.finish==2,"sweep "+d);
+        }
+        Fight f=new Fight();f.lineup(Hero.ALL,4);f.start(false);
+        f.teamPlay(3,190);f.teamPlay(12,350);f.teamPlay(3,120);
+        check(f.bestDuo()==12,"strongest pair is not necessarily the last pair");
+        f.bankTeam();f.checkpoint=2;f.saved[8]=99;String data=RunSave.encode(f);
+        f.start(false);check(RunSave.load(f,data)&&f.bestDuo()==12,"banked duo");
+        System.out.println("PASS shared actions and costs, missed ice, burst, splash, air dash, timing, directions, duo save");
+    }
     public static void main(String[] args){
-        savedRoutes();
+        tacticsAndCover();arcade();savedRoutes();
         extended();
         districts();rescue();palaceAndMarket();marketAnimation();strikeKeys();pacing();controllers();testContact();roster();market();fork();mainLoop();teamMode();System.out.println("PASS "+checks+" checks");}
 }

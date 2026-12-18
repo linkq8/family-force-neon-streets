@@ -12,7 +12,23 @@ for line in (root/'Neon/SHA256SUMS.txt').read_text().splitlines():
     digest,path=line.split()
     assert sha(root/path)==digest,path
     where={'res':stage/path,'Neon':assets/Path(path).name,'Cinematic':stage/'res/raw/opening.mp4'}.get(path.split('/')[0])
-    if where:assert sha(where)==digest,path
+    if path in ('Neon/hit.png','Neon/shadow.png'):
+        assert not where.exists(),path
+    elif where:assert sha(where)==digest,path
+sheets=assets/'Relay'
+spec=(root/'Relay/SHA256SUMS.txt').read_text().splitlines()
+assert len(spec)==len(list(sheets.iterdir()))==12
+assert not list(assets.glob('*_anim.png'))
+for row in spec:
+    digest,name=row.split()
+    assert sha(sheets/name)==sha(root/'Relay'/name)==digest
+    with Image.open(sheets/name) as im:
+        assert im.mode=='RGBA' and im.size==(2172,724)
+        a=im.getchannel('A')
+        assert a.getextrema()==(0,255)
+        l,t,r,b=a.getbbox()
+        assert min(l,t,im.width-r,im.height-b)>=37,name
+print('PASS 12 original Relay strips, strict RGBA bounds and byte identity')
 opening=stage/'res/raw/opening.mp4'
 meta=json.loads((root/'Cinematic/sources.json').read_text())
 assert sha(opening)==meta['sha256']

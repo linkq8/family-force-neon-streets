@@ -136,6 +136,23 @@ final class TouchProbe {
         send(ACTION_CANCEL,3,r,y);a.tick();check(!car.fire,"cancel firing");
         for(int i=0;i<90;i++)a.tick();
         capture(name);
+        if(index==2&&w==1280){
+            // Isolated render fixture. No writes to the live route or save.
+            Fight scene=new Fight();scene.district=District.GULF;scene.start(false);
+            Gulf preview=scene.gulf;
+            preview.prop(preview.traps,Gulf.RAMP,455,511,0);
+            preview.prop(preview.traps,Gulf.MINE,728,511,0);
+            preview.prop(preview.traps,Gulf.BAR,990,511,0);
+            preview.prop(preview.traps,Gulf.CRATE,352,636,0);
+            preview.prop(preview.traps,Gulf.BARREL,826,636,0);
+            preview.prop(preview.traps,Gulf.OIL,1120,636,0);
+            for(Gulf.Prop item:preview.items)item.hp=0;
+            for(int j=0;j<7;j++)preview.prop(preview.items,Gulf.RAPID+j,438+115*j,349,0);
+            boolean old=a.touch.visible;
+            a.touch.visible=false;
+            a.f.gulf=preview;
+            try{capture("projection");}finally{a.f.gulf=g;a.touch.visible=old;}
+        }
         int at=g.tick;key(TouchPad.PAUSE_BUTTON);a.tick();
         check(a.screen==PAUSE&&at==g.tick,"road freeze");menu(622,300);
         check(a.screen==GAME&&!car.fire,"resume");

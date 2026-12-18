@@ -15,7 +15,31 @@ final class SundaeArt {
     private final Path[] body=new Path[4];
     private final Paint signal=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Joint[][] joints=new Joint[4][];
-    private final Paint floor=new Paint();
+    private final Piece[] shells=new Piece[4];
+    // Cache the same canvas clips that animate the rig. Keep source pages and
+    // pivots untouched. A tight, padded viewport avoids full-sheet textures
+    // per joint, and is built only on the loading worker, never on first hit.
+    private static final class Piece {
+        final RectF bounds;
+        final Bitmap layer;
+        Piece(Bitmap source,Path clip){
+            RectF r=new RectF();clip.computeBounds(r,true);
+            int l=Math.max(0,(int)Math.floor(r.left/2)-1);
+            int t=Math.max(0,(int)Math.floor(r.top/2)-1);
+            int w=Math.min(source.getWidth(),(int)Math.ceil(r.right/2)+1)-l;
+            int h=Math.min(source.getHeight(),(int)Math.ceil(r.bottom/2)+1)-t;
+            bounds=new RectF(2*l,2*t,2*(l+w),2*(t+h));
+            layer=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+            Canvas local=new Canvas(layer);
+            local.translate(-l,-t);local.scale(.5f,.5f);
+            Paint surface=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+            BitmapShader shader=new BitmapShader(source,Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
+            Matrix m=new Matrix();m.setScale(2,2);shader.setLocalMatrix(m);
+            surface.setShader(shader);local.drawPath(clip,surface);
+            layer.prepareToDraw();
+        }
+        void draw(Canvas target,Paint paint){target.drawBitmap(layer,null,bounds,paint);}
+    }
     private static final int[][][] FALLS={
         {{1784,341,74,77,-12}},
         {{292,395,103,87,27},{468,366,93,117,32},{404,272,79,45,15},{1320,333,91,69,18},{1090,405,49,89,23}}
@@ -24,7 +48,7 @@ final class SundaeArt {
         {{80,139},{306,146},{848,184},{2120,136}},{{77,137},{2109,150}}
     };
     private final float[] water=new float[4*16];
-    private final Path frond=new Path();
+    private final Bitmap canopy=Bitmap.createBitmap(276,198,Bitmap.Config.ARGB_8888);
     private void scenery(Canvas c,int zone,float pan,int tick){
         if(zone>1)return;
         c.save();c.translate(-pan-6,-2);
@@ -45,12 +69,12 @@ final class SundaeArt {
             c.drawOval(x+drift-r,y+h-8,x+drift+r,y+h+8,ink);
             ink.setStyle(Paint.Style.FILL);
         }
-        ink.setColor(0x86132742);
+        ink.setAlpha(255);
         for(int[] palm:PALMS[zone]){
             if(palm[0]<pan-155||palm[0]>pan+1435)continue;
             c.save();c.translate(palm[0],palm[1]);
             c.rotate(3.8f*(float)Math.sin(tick*.029+palm[0]));
-            c.drawPath(frond,ink);c.scale(-1,1);c.drawPath(frond,ink);c.restore();
+            c.drawBitmap(canopy,-138,-151,ink);c.restore();
         }
         c.restore();
     }
@@ -61,26 +85,47 @@ final class SundaeArt {
         final String id;
         final int x,y;
         final Path shape;
+        Piece piece;
         Joint(String name,int px,int py,Path p){id=name;x=px;y=py;shape=p;}
     }
     SundaeArt(AssetManager files,Bitmap exterior)throws IOException{
         rooms[0]=exterior;
         String[] names={"cherry","scoop","twin","palm","rapids","throne"};
         for(int i=0;i<names.length;i++)try(InputStream in=files.open("Sundae/"+names[i]+".png")){
-            BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=i<4?2:1;
+            BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=i<4?2:1;opts.inMutable=i>=4;
             Bitmap b=BitmapFactory.decodeStream(in,null,opts);
             if(b==null||i<4&&!b.hasAlpha())throw new IOException(names[i]);
-            b.prepareToDraw();
-            if(i<4)robots[i]=b;else rooms[i-3]=b;
+            if(i<4){
+                b.prepareToDraw();
+                robots[i]=b;
+            }else rooms[i-3]=b;
         }
         face(0,1144,310,188);face(1,1154,261,141);face(2,1121,163,251);face(3,1088,292,114);
-        floor.setShader(new LinearGradient(0,448,0,728,0x00212f48,0x85435c73,Shader.TileMode.CLAMP));
+        // Only backgrounds. Bake the stationary floor tint on the loading
+        // worker once per room. The room is drawn at y=-2 at native scale.
+        Paint floor=new Paint();
+        floor.setShader(new LinearGradient(0,450,0,730,0x00212f48,0x85435c73,Shader.TileMode.CLAMP));
+        for(int i=0;i<rooms.length;i++){
+            Bitmap room=rooms[i];
+            if(!room.isMutable())room=room.copy(Bitmap.Config.ARGB_8888,true);
+            new Canvas(room).drawRect(0,450,room.getWidth(),room.getHeight(),floor);
+            room.prepareToDraw();rooms[i]=room;
+        }
+        Path frond=new Path();
         for(int j=0;j<3;j++){
             float end=39-j*60;
             frond.moveTo(0,0);frond.quadTo(67,end*.5f-97,113+j*10,end);
             frond.quadTo(67,end*.5f-78,0,0);frond.close();
         }
+        Canvas palm=new Canvas(canopy);
+        palm.translate(138,151);ink.setColor(0x86132742);
+        palm.drawPath(frond,ink);palm.scale(-1,1);palm.drawPath(frond,ink);
+        canopy.prepareToDraw();ink.setColor(Color.WHITE);
         rig();
+        for(int i=0;i<robots.length;i++){
+            shells[i]=new Piece(robots[i],body[i]);
+            for(Joint j:joints[i])j.piece=new Piece(robots[i],j.shape);
+        }
     }
     private void face(int i,int x,int y,int r){
         faces[i]=new Rect((x-r)/2,Math.max(0,(y-r)/2),(x+r)/2,Math.min(362,(y+r)/2));
@@ -95,7 +140,6 @@ final class SundaeArt {
         if(p>0&&w%3<2)offset+=(PAN[w+1]-offset)*p;
         frame.set(-offset-6,-2,2166-offset,722);ink.setAlpha(255);
         c.drawBitmap(rooms[zone],null,frame,ink);
-        c.drawRect(0,448,1280,728,floor);
         if(!lite){
             scenery(c,zone,offset,f.clock);
             for(int i=0;i<28;i++){
@@ -134,7 +178,7 @@ final class SundaeArt {
         Bitmap b=robots[i];
         if(!e.split&&(alpha<50||e.state==FALL||e.state==THROWN||life==0))c.drawBitmap(b,null,page,ink);
         else{
-            c.save();c.clipPath(body[i]);c.drawBitmap(b,null,page,ink);c.restore();
+            shells[i].draw(c,ink);
             if(e.boss&&e.state==WINDUP){
                 int x=e.frostHead()?1215:974;
                 signal.setColor(e.frostHead()?0x508efbff:0x52ffa6bb);
@@ -170,8 +214,8 @@ final class SundaeArt {
                     piston.set(x/2,y/2,x/2+9,y/2+23);
                     frame.set(x-10,y,x+dx+12,y+46);c.drawBitmap(b,piston,frame,ink);
                 }
-                c.save();c.translate(dx,dy);c.rotate(a,j.x,j.y);c.clipPath(j.shape);
-                c.drawBitmap(b,null,page,ink);c.restore();
+                c.save();c.translate(dx,dy);c.rotate(a,j.x,j.y);
+                j.piece.draw(c,ink);c.restore();
             }
         }
         c.restoreToCount(save);

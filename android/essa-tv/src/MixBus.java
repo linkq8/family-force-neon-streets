@@ -6,10 +6,10 @@ import java.nio.ShortBuffer;
  * Commands are bounded, and never take a lock across file or device I/O. */
 final class MixBus {
     static final int HZ=48000, FRAMES=480;
-    // One sample every 10 mixed blocks (100 ms). Back off immediately on
+    // Check once per 100 ms. Back off immediately on
     // starvation, then shed 5 ms per second of uninterrupted playback.
     static final class OutputWindow {
-        static final int TARGET=3*FRAMES;
+        static final int TARGET=5*FRAMES/2;
         private int stable;
         int adjust(int size,int capacity,boolean starved){
             if(starved){
@@ -78,7 +78,7 @@ final class MixBus {
         v.id=id;v.left=left;v.right=right;
     }
     private void limit(short[] output){
-        // Look ahead within the existing 10 ms block. Both channels share one
+        // Look ahead within the current block. Both channels share one
         // gain so the stereo image stays put. No extra buffer of output latency.
         float next=1;
         for(int i=output.length-2;i>=0;i-=2){

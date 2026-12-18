@@ -117,7 +117,9 @@ final class StageMusic implements Runnable {
             }
         }catch(IOException ex){Log.e("EssaTV","Missing audio data",ex);return;}
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
-        short[] block=new short[MixBus.FRAMES*2];
+        // Submit 2.5 ms slices. A full sink holds at most one uncommitted slice ahead of a new cue.
+        final int slice=MixBus.FRAMES/4;
+        short[] block=new short[slice*2];
         int retry=100;
         while(!closing){
             sink=null;
@@ -160,7 +162,7 @@ final class StageMusic implements Runnable {
                     retry=100;
                     // Grow in one-block increments only when the current route
                     // actually starves. Never reopen or flush to change latency.
-                    if(++checks>=10){
+                    if(++checks>=MixBus.HZ/(10*slice)){
                         int current=sink.getUnderrunCount();
                         int size=sink.getBufferSizeInFrames();
                         int desired=window.adjust(size,sink.getBufferCapacityInFrames(),current>previousUnderruns);

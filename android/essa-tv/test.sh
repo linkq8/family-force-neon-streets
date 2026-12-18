@@ -7,8 +7,9 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/essa-check.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 classes="$work/classes"
 mkdir -p "$classes"
-javac --release 11 -cp "$jar" -d "$classes" src/{Crew,Pad,RunSave,Breakup,Fight,Gulf,Sundae,District,Hero,StrikeMotion,MarketMotion,FrameClock,MixBus}.java tests/{FightTest,MixTest,GulfTest}.java
+javac --release 11 -cp "$jar" -d "$classes" src/{Crew,Pad,RunSave,Breakup,Fight,Gulf,Sundae,District,Hero,StrikeMotion,MarketMotion,FrameClock,MixBus}.java tests/{RelayTest,FightTest,MixTest,GulfTest}.java
 java -cp "$classes:$jar" com.familyforce.essa.tv.FightTest
+java -cp "$classes:$jar" com.familyforce.essa.tv.RelayTest
 java -cp "$classes:$jar" com.familyforce.essa.tv.GulfTest
 if [[ "${1:-}" == "--media" ]];then
     stage="$work/media"

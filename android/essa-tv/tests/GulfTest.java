@@ -124,6 +124,25 @@ final class GulfTest {
     }
     public static void main(String[] args){
         ports();districts();
+        for(District district:District.ALL)if(district.vehicle()){
+            route=district;Fight demo=run(0,1);Gulf road=demo.gulf;Driver pilot=road.team[0];
+            boolean carrier=false,drop=false,sub=false,surfaced=false,wing=false,tracking=false,cover=false;
+            Bot diver=null;
+            for(int i=0;i<road.duration;i++){
+                pilot.inv=500;demo.step();
+                for(Bot robot:road.bots)if(robot.hp>0){
+                    carrier|=robot.carrier;drop|=robot.carrier&&robot.age>92;
+                    if(robot.sub>0&&diver==null)diver=robot;
+                    sub|=robot.sub>0;surfaced|=robot==diver&&robot.sub==0;
+                    wing|=robot.formation;
+                }
+                for(Shot shot:road.shots)tracking|=shot.power>0&&shot.owner<0&&shot.tracker>=0;
+                cover|=pilot.cover>0;
+            }
+            check(road.route==0?carrier&&drop:road.route==1?sub&&surfaced:wing&&tracking&&cover,
+                "route events "+district+" "+carrier+" "+drop+" "+sub+" "+surfaced+" "+wing+" "+tracking+" "+cover);
+        }
+        System.out.println("PASS carrier, diving and surfacing, V flight, limited tracking and cloud cover");
         for(District d:District.ALL)if(d.vehicle()){
         route=d;
         for(int n=1;n<=4;n++)for(int id=0;id<4;id++){

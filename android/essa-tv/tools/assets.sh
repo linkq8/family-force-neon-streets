@@ -26,9 +26,11 @@ while read -r digest file; do
     [[ "$file" == Essa-* ]] || continue
     cp "Redraw/$file" "$out/assets/Redraw/"
 done < Redraw/SHA256SUMS.txt
-cp Neon/{market,shadow,hit,Home,Calm,Strike}.png "$out/assets/"
+cp Neon/{market,Home,Calm,Strike}.png "$out/assets/"
 cp "$app"/assets/backgrounds/panoramas/stage_{market,transit,harbor,palace}.png "$out/assets/"
-cp "$app"/assets/enemies/{rail_runner,signal_warden,railmaster_9,cargo_loader,dock_crusher,tidebreaker,palace_sentinel,vox_avatar,shadow_prime}_anim.png "$out/assets/"
+(cd Relay && shasum -a 256 -c SHA256SUMS.txt)
+mkdir -p "$out/assets/Relay"
+while read -r digest name;do cp "Relay/$name" "$out/assets/Relay/";done < Relay/SHA256SUMS.txt
 (cd Encore && shasum -a 256 -c SHA256SUMS.txt)
 mkdir -p "$out"/{assets/Encore,res/raw}
 cp Cinematic/opening.mp4 "$out/res/raw/opening.mp4"
@@ -63,7 +65,7 @@ cp Sundae/promenade.png "$out/assets/stage_sundae.png"
 
 (cd Gulf && shasum -a 256 -c SHA256SUMS.txt)
 mkdir -p "$out/assets/Gulf"
-cp Gulf/{Essa,Adam,Shaikha,Sulaiman,convoy,ammo,kits,crate,roadside}.png Gulf/*.wav "$out/assets/Gulf/"
+cp Gulf/{Essa,Adam,Shaikha,Sulaiman,convoy}.png Gulf/*.wav "$out/assets/Gulf/"
 cp Gulf/coast.png "$out/assets/stage_gulf.png"
 
 # Reviewed encore18 campaign only. Leave the harbour pilot out of release assets.

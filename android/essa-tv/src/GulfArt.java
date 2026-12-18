@@ -14,9 +14,6 @@ final class GulfArt {
     private static final int[][] MACHINES={{79,92,468,478},{661,169,555,399},{20,760,555,408},{588,676,653,492}};
     private static final int[][] WHEELS={{365,459,44},{757,480,52,1102,477,53},
         {307,1092,34,444,1092,34,514,1092,33},{880,1091,31,957,1091,31,1038,1091,31,1107,1091,31,1171,1091,31}};
-    private static final int[][] ICONS={{112,100,261,308},{452,87,343,331},{850,91,312,323},{80,476,313,315},
-        {449,516,362,232},{857,484,315,298},{85,903,314,233},{448,895,363,255},{844,862,332,303}};
-    private static final int[][] BULLETS={{48,249,296,134},{351,220,251,191},{622,230,277,167},{912,235,291,160},{48,845,294,178}};
     private static final int[] SIZE={35,25,39,33,44,45,39,28,51,52,29,32};
     private static final int[][][] ENEMIES={MACHINES,
         // Frame windows on the single unmodified RGBA page. B and C
@@ -25,20 +22,27 @@ final class GulfArt {
         {{1084,312,182,120},{1287,322,168,110},{1287,322,168,110},{1464,276,250,170}}};
     private final Bitmap horizon,raiders,water;
     private final Bitmap[] cars=new Bitmap[12];
-    private final Bitmap coast,night,convoy,kits,ammo,crate,spark,roadside;
-    private static final int[][] STREET={{359,284,489,192},{856,305,206,156},{1063,263,276,213},
-        {1345,267,170,212},{1522,354,293,116}};
+    private final Bitmap coast,night,convoy,kits,ammo,weapons,spark,roadside,street;
+
     private final BlastArt fireballs=new BlastArt();
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
     private final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Rect src=new Rect();
     private final RectF dst=new RectF();
-    private final Path circle=new Path();
+    // Sample the wheel directly in the vehicle's local coordinates. No stencil
+    // clip or separate textured square for each spinning wheel.
+    private final BitmapShader[] rims=new BitmapShader[5];
+    private final Paint tire=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+    private final Paint sky=new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final ColorFilter daylight=new PorterDuffColorFilter(0x240e1741,PorterDuff.Mode.SRC_OVER);
+    private final ColorFilter storm=new PorterDuffColorFilter(0x78362866,PorterDuff.Mode.SRC_OVER);
+    // Fixed groups keep the original parallax and stripe heights.
+    private final float[] cityLights=new float[33*4],grit=new float[68*4];
     private final char[] digits=new char[7];
     private final Shader road=new LinearGradient(0,316,0,680,0xff444155,0xff1c2340,Shader.TileMode.CLAMP);
     private final Shader tunnel=new LinearGradient(0,15,0,310,0xff080c25,0xff45216a,Shader.TileMode.CLAMP);
-    private final int[] order=new int[36];
-    private final float[] depths=new float[36];
+    private final int[] order=new int[60];
+    private final float[] depths=new float[60];
     private Canvas c;
     private boolean full;
 
@@ -73,10 +77,11 @@ final class GulfArt {
         sea.drawBitmap(horizon,src,dst,seaPaint);
         water.setHasAlpha(false);water.prepareToDraw();
         coast=read(assets,"stage_gulf");night=read(assets,"Districts/night");convoy=read(assets,"Gulf/convoy");
-        kits=read(assets,"Gulf/kits");ammo=read(assets,"Gulf/ammo");crate=read(assets,"Gulf/crate");spark=hits;
+        kits=read(assets,"Relay/kits");ammo=read(assets,"Relay/ammo");weapons=read(assets,"Relay/weapons");spark=hits;
         ink.setTypeface(Typeface.create("sans-serif-condensed",Typeface.BOLD));
-        roadside=read(assets,"Gulf/roadside");
-        circle.addCircle(0,0,1,Path.Direction.CW);
+        roadside=read(assets,"Relay/cargo");street=read(assets,"Relay/side");
+        for(int i=0;i<rims.length;i++)
+            rims[i]=new BitmapShader(i==4?convoy:cars[i],Shader.TileMode.CLAMP,Shader.TileMode.CLAMP);
     }
     private static Bitmap read(AssetManager assets,String name)throws IOException{
         try(InputStream in=assets.open(name+".png")){
@@ -100,7 +105,38 @@ final class GulfArt {
         src.set(r[0],r[1],r[0]+r[2],r[1]+r[3]);dst.set(x-width/2,y-half,x+width/2,y+half);
         p.setAlpha(255);c.drawBitmap(b,src,dst,p);
     }
-    private void icon(int i,float x,float y,float w){sheet(kits,ICONS[i],x,y,w);}
+    private void icon(int i,float x,float y,float w){sheet(kits,RelayArt.KITS[i],x,y,w);}
+    void pickup(Canvas canvas,int i,float x,float y,float w){
+        c=canvas;
+        if(i<=MAGNET)icon(i,x,y,w);
+        else if(i==PLASMA||i==BOLT)sheet(ammo,RelayArt.AMMO[i==PLASMA?1:3],x,y,w);
+        else sheet(weapons,RelayArt.WEAPONS[i-RAPID],x,y,w);
+        c=null;
+    }
+    void module(Canvas canvas,int kind,float x,float y,float width){
+        c=canvas;
+        if(kind==Fight.COOL)sheet(weapons,RelayArt.WEAPONS[5],x,y,width);
+        else if(kind==Fight.LANCE)sheet(ammo,RelayArt.AMMO[1],x,y,width);
+        else icon(kind==Fight.POWER?5:kind==Fight.PULL?MAGNET:SHIELD,x,y,width);
+        c=null;
+    }
+    private void hazard(int n,float x,float ground,float width){
+        int[] cell=RelayArt.SIDE[n];
+        sheet(street,cell,x,ground-width*cell[3]/cell[2]*.5f,width);
+    }
+    private void ramp(float x,float y){
+        // The painted rail runs between (585,372) and (777,331). Place those
+        // two points directly on the simulated toe and crest. Hide the footing
+        // below the pavement. All source windows refer to the untouched PNG.
+        float scaleX=RISE/(GRADE*192),scaleY=RISE/41;
+        float left=x+TOE-13*scaleX;
+        src.set(572,326,811,407);
+        dst.set(left,y-46*scaleY,left+239*scaleX,y+35*scaleY);
+        int save=c.save();c.clipRect(left,y-68,left+239*scaleX,y+9);
+        p.setAlpha(255);c.drawBitmap(street,src,dst,p);c.restoreToCount(save);
+        src.set(579,390,805,404);dst.set(x-96,y+7,x+101,y+15);
+        c.drawBitmap(street,src,dst,p);
+    }
     void target(Canvas canvas,float x,float y,int route){
         c=canvas;p.setAlpha(255);sheet(route==0?convoy:raiders,ENEMIES[route][BOSS],x,y,442);c=null;
     }
@@ -124,8 +160,9 @@ final class GulfArt {
             // Low cloud pass, then bank up out of view of the shoreline.
             float lift=134*(float)Math.sin(t*Math.PI);
             dst.set(left,-lift,left+3360,1120-lift);
-            c.drawBitmap(horizon,null,dst,p);
-            box(0,0,1280,720,g.section==2?0x78362866:0x240e1741);
+            // Fuse the translucent sky overlay with the opaque horizon sample.
+            sky.setColorFilter(g.section==2?storm:daylight);
+            c.drawBitmap(horizon,null,dst,sky);
         }else{
             c.drawBitmap(water,left,0,p);
         }
@@ -166,7 +203,15 @@ final class GulfArt {
             float left=640-1560*.524f-Math.min(1,s/42200)*95;
             float sky=g.section==3?-65:-101;dst.set(left,sky,left+1560,sky+520);p.setAlpha(255);
             c.save();c.clipRect(0,0,1280,316);c.drawBitmap(g.section==3?night:coast,null,dst,p);c.restore();
-            if(full)for(int i=0;i<33;i++)box(1280-(i*181+s*.016f)%1280,264+i%12*3,8+i%9*4,1.5f,0x49fff6cf);
+            if(full){
+                for(int i=0;i<33;i++){
+                    int j=i*4;
+                    float x=1280-(i*181+s*.016f)%1280;
+                    cityLights[j]=x;cityLights[j+2]=x+8+i%9*4;
+                    cityLights[j+1]=cityLights[j+3]=264.75f+i%12*3;
+                }
+                p.setColor(0x49fff6cf);p.setStrokeWidth(1.5f);c.drawLines(cityLights,p);
+            }
             for(float x=-(s*.43f%727);x<1280;x+=727){
                 box(x,182,6,123,0xff382949);line(x+3,187,x+16,161,0xff392748,6);
                 box(x+14,158,44,7,0xff382949);box(x+19,165,34,3,0xffffe393);
@@ -185,7 +230,18 @@ final class GulfArt {
         box(0,302,1280,14,0xff19213d);box(0,305,1280,3,0xff866070);
         p.setShader(road);box(0,316,1280,404,WHITE);p.setShader(null);
         box(0,321,1280,3,GOLD);box(0,663,1280,4,GOLD);
-        if(full)for(int i=0;i<68;i++)box(1280-(i*337+s*(.93f+i%7*.01f))%1440,325+i*113%333,10+i%17*7,1+i%2,0x330d1228);
+        if(full){
+            p.setColor(0x330d1228);
+            for(int parity=0;parity<2;parity++){
+                int offset=parity*34*4;
+                for(int i=parity,j=offset;i<68;i+=2,j+=4){
+                    float x=1280-(i*337+s*(.93f+i%7*.01f))%1440;
+                    grit[j]=x;grit[j+2]=x+10+i%17*7;
+                    grit[j+1]=grit[j+3]=325+i*113%333+(1+parity)*.5f;
+                }
+                p.setStrokeWidth(1+parity);c.drawLines(grit,offset,34*4,p);
+            }
+        }
         for(int i=0;i<g.lanes.length-1;i++){
             int y=g.lanes[i]+(g.team.length>2?30:43);
             for(float x=-(s+100)%206;x<1280;x+=206){
@@ -197,10 +253,10 @@ final class GulfArt {
         }
         box(0,679,1280,41,0xff0c152b);
     }
-    private void wheel(Bitmap b,int x,int y,int r,float dist){
-        c.save();c.translate(x,y);c.scale(r,r);c.clipPath(circle);
-        c.rotate(dist/r*57.29578f%360);src.set(x-r,y-r,x+r,y+r);dst.set(-1,-1,1,1);
-        c.drawBitmap(b,src,dst,p);c.restore();
+    private void wheel(int model,int x,int y,int r,float dist){
+        tire.setAlpha(p.getAlpha());tire.setShader(rims[model]);
+        c.save();c.rotate(dist/r*57.29578f%360,x,y);
+        c.drawCircle(x,y,r,tire);c.restore();
     }
     private void player(Gulf g,Driver d){
         Car a=d.car;float k=d.scale;
@@ -250,6 +306,7 @@ final class GulfArt {
                 }
             }
         }
+        if(d.cover>0)oval(d.x,d.y-g.rail,112,38,0x39d8f5ff);
         if(d.shield>0||g.burst>0){
             float y=d.y-d.z-g.rail*.7f;
             oval(d.x,y,g.rail*1.35f,g.rail,d.shield>0?0x3737eaff:0x37ffc361);
@@ -268,12 +325,17 @@ final class GulfArt {
             c.drawBitmap(car,0,0,p);p.setColorFilter(null);c.restore();
         }
         if(full&&g.route==0){
-            wheel(car,a.ax-a.x,a.ay-a.y,a.r,g.scroll/k);
-            wheel(car,a.bx-a.x,a.ay-a.y,a.r,g.scroll/k);
+            wheel(d.model,a.ax-a.x,a.ay-a.y,a.r,g.scroll/k);
+            wheel(d.model,a.bx-a.x,a.ay-a.y,a.r,g.scroll/k);
         }
         for(int j=1;j<g.level;j++){
-            float x=a.u-a.x-12*j;
-            box(x,a.v-a.y-8,6,16,j==3?GOLD:COLORS[d.id]);
+            float x=d.boreX(false)-a.x-19*j;
+            float port=d.boreY(false)-a.y;
+            float padding=8+g.level*3;
+            box(x-4,port-padding,16,2*padding,0xff24334e);
+            line(x-3,port-padding,x+9,port-padding,j==3?GOLD:0xffc1e1ff,4);
+            line(x-3,port+padding,x+9,port+padding,0xaa65bbfa,4);
+            box(x,port-8,6,16,j==3?GOLD:COLORS[d.id]);
             if(a.v2!=a.v)box(x,a.v2-a.y-8,6,16,j==3?GOLD:COLORS[d.id]);
         }
         c.restore();p.setAlpha(255);
@@ -290,22 +352,35 @@ final class GulfArt {
     private void robot(Gulf g,Bot b){
         boolean big=b==g.boss;
         int[] r=ENEMIES[g.route][b.k];
-        float h=big?g.rail*1.93f:g.rail*(b.k==0?1.23f:1.18f),k=h/r[3],w=r[2]*k;
+        float h=big?g.rail*1.93f:g.rail*(b.carrier?1.51f:b.k==0?1.23f:1.18f),k=h/r[3],w=r[2]*k;
         if(g.route!=2)oval(b.x,b.y,w*.43f,9,0x7007091c);
         float sink=!big&&g.route!=0?g.rail-h*.5f:0;
+        if(b.carrier&&b.age<92){
+            float y=b.y-h-19;
+            box(b.x-43,y,86,6,INK);box(b.x-42,y+1,84*(92-b.age)/92f,4,GOLD);
+            if(b.age>52)line(b.x+35,b.y-39,b.x+93,b.y-23,0xb5ffcf80,5);
+        }
+        if(b.sub>0){
+            sink-=b.cy-b.y+g.rail;
+            oval(b.x,b.y-6,w*.72f,9,0x6ed2fffc);
+        }
         if(full&&g.route!=0){
             if(b.tell==0&&b.shotTick!=g.tick)sink+=(float)Math.sin(b.age*.09+b.id)*(big?2:5);
             if(g.route==1&&!big)oval(b.x+29,b.y-sink-8,w*.6f,5,0x7db4ebff);
         }
         src.set(r[0],r[1],r[0]+r[2],r[1]+r[3]);
         c.save();
+        if(b.carrier&&b.freeze>0){
+            oval(b.x,b.cy+32,96,27,0x6355dfff);
+            sheet(weapons,RelayArt.WEAPONS[5],b.x,b.cy-102,54);
+        }
         if(full&&b.hit>0&&b.tell==0&&b.shotTick!=g.tick)c.rotate((b.rear?-1:1)*b.hit*.51f,b.x,b.cy);
         if(b.rear)c.scale(-1,1,b.x,b.y);
         c.translate(b.x-w*.5f,b.y-h-sink);c.scale(k,k);c.translate(-r[0],-r[1]);
-        p.setAlpha(b.hit>3?176:255);c.drawBitmap(g.route==0?convoy:raiders,src,src,p);
+        p.setAlpha(b.sub>0?Math.max(32,255-8*b.sub):b.hit>3?176:255);c.drawBitmap(g.route==0?convoy:raiders,src,src,p);
         if(full&&g.route==0){
             int[] wheel=WHEELS[b.k];
-            for(int i=0;i<wheel.length;i+=3)wheel(convoy,wheel[i],wheel[i+1],wheel[i+2],-g.scroll/k);
+            for(int i=0;i<wheel.length;i+=3)wheel(4,wheel[i],wheel[i+1],wheel[i+2],-g.scroll/k);
         }
         c.restore();p.setAlpha(255);
         if(big&&b.hp>0&&b.hp<=b.max*.7f)
@@ -349,12 +424,11 @@ final class GulfArt {
                 }
                 oval(ox,oy,8,8,GOLD);
             }else{
-                oval(b.x-80,b.ty-15,91,11,color);icon(b.pattern==1?6:8,b.x-83,b.ty-42,35);
+                oval(b.x-80,b.ty-15,91,11,color);sheet(b.pattern==1?roadside:weapons,b.pattern==1?RelayArt.CARGO[1]:RelayArt.WEAPONS[4],b.x-83,b.ty-42,41);
             }
         }
     }
-    private void props(Gulf g){
-        for(Prop h:g.traps)if(h.hp>0){
+    private void hazard(Gulf g,Prop h){
             float x=h.x,y=h.y;
             if(g.route!=0){
                 float cy=y-g.rail;
@@ -372,32 +446,41 @@ final class GulfArt {
                     for(int i=-1;i<=1;i+=2)line(x-40,cy+34*i,x+40,cy+34*i,color,4);
                     for(int j=-2;j<=2;j++)line(x+16*j,cy-33*rise,x+16*j,cy+33*rise,color,3);
                 }else if(h.kind==CRATE||h.kind==BARREL){
-                    dst.set(x-42,cy-42,x+42,cy+42);p.setAlpha(255);c.drawBitmap(crate,null,dst,p);
+                    sheet(roadside,RelayArt.CARGO[h.kind==CRATE?4:3],x,cy,h.kind==CRATE?86:66);
                     box(x-32,cy-48,64*h.hp/(h.kind==CRATE?32:18),4,GOLD);
-                    if(h.kind==BARREL)icon(8,x,cy,36);
                 }else if(h.kind==OIL){
-                    for(int i=0;i<3;i++)oval(x+10*i,cy-6*i,54-9*i,27-4*i,0x96232749);
-                    label("SLOW",x-20,cy,15,WHITE);
+                    if(g.route==1){
+                        oval(x,cy,85,43,0x68364881);
+                        for(int i=0;i<9;i++){
+                            float t=i*.7f+g.tick*.062f,radius=73-4*i;
+                            line(x+radius*(float)Math.cos(t),cy+radius*.52f*(float)Math.sin(t),
+                                 x+radius*(float)Math.cos(t+.48f),cy+radius*.52f*(float)Math.sin(t+.48f),0x9abeffef,4);
+                        }
+                    }else{
+                        oval(x,cy,102,42,0x69d1e7f8);
+                        oval(x-31,cy-8,63,39,0x5aeafaff);oval(x+30,cy-22,54,34,0x5aeafaff);
+                        label("COVER",x-29,cy+6,15,WHITE);
+                    }
                 }else{
-                    oval(x,cy,41,37,0x51ffb272);sheet(roadside,STREET[1],x,cy,73);
+                    oval(x,cy,41,37,0x51ffb272);sheet(roadside,RelayArt.CARGO[1],x,cy,73);
                 }
-                continue;
+                return;
             }
-            oval(x,y,50,9,0x7d0b0f25);
+            if(h.kind!=OIL&&h.kind!=GAP)oval(x,y,h.kind==RAMP?94:h.kind==MINE?37:50,7,0x620b0f25);
             switch(h.kind){
-                case MINE:sheet(roadside,STREET[1],x,y-20,73);break;
-                case BAR:icon(7,x,y-29,98);break;
-                case OIL:sheet(roadside,STREET[4],x,y-11,135);break;
-                case RAMP:sheet(roadside,STREET[0],x,y-30,201);break;
+                case MINE:hazard(1,x,y+4,86);break;
+                case BAR:hazard(2,x,y+4,98);break;
+                case OIL:sheet(street,RelayArt.SIDE[5],x,y,155);break;
+                case RAMP:ramp(x,y);break;
                 case GATE:
                     float height=rise(h);
                     box(x-57,y-4,114,8,height<.4f?MINT:GOLD);
                     c.save();c.clipRect(x-60,y-100,x+60,y+4);
-                    sheet(roadside,STREET[2],x,y+43-height*86,113);c.restore();break;
-                case BARREL:sheet(roadside,STREET[3],x,y-46,82);break;
+                    sheet(street,RelayArt.SIDE[2],x,y+36-height*67,113);c.restore();break;
+                case BARREL:hazard(3,x,y+4,Math.max(91,g.rail*.99f));break;
                 case WRECK:
                     sheet(convoy,MACHINES[1],x,y-33,116);
-                    sheet(roadside,STREET[4],x-20,y-4,139);break;
+                    sheet(street,RelayArt.SIDE[5],x-20,y,139);break;
                 case GAP:
                     box(x-67,y-37,134,74,0xff080e24);
                     for(int j=-1;j<=1;j+=2){
@@ -406,23 +489,32 @@ final class GulfArt {
                     }
                     break;
                 case CRATE:
-                    dst.set(x-56,y-g.rail-28,x+56,y+2);p.setAlpha(255);
-                    c.drawBitmap(crate,null,dst,p);box(x-31,y-g.rail-24,62*h.hp/32,4,GOLD);break;
+                    float extent=g.rail+16;
+                    hazard(4,x,y+4,extent*107/88);box(x-31,y-extent-3,62*h.hp/32,4,GOLD);break;
             }
-        }
+    }
+    private void pickups(Gulf g){
         for(Prop i:g.items)if(i.hp>0){
             float y=i.y-i.z-(g.route==0?45:g.rail)+(float)Math.sin((g.tick+i.serial)*.094)*4;
             if(i.kind!=COIN)oval(i.x,y,30,30,0xbe091125);
-            icon(i.kind<4?i.kind:i.kind==MAGNET?5:i.kind==ROCKET?8:4,i.x,y,i.kind==COIN?25:43);
+            if(i.kind>=RAPID){
+                if(i.kind==PLASMA||i.kind==BOLT)sheet(ammo,RelayArt.AMMO[i.kind==PLASMA?1:3],i.x,y,48);
+                else sheet(weapons,RelayArt.WEAPONS[i.kind-RAPID],i.x,y,56);
+            }else icon(i.kind,i.x,y,i.kind==COIN?29:45);
             if(i.kind>=RAPID)label(WEAPONS[i.kind],i.x-29,y+46,16,WHITE);
         }
     }
     private void ammo(Gulf g,boolean hostile){
         for(int i=0;i<g.shotLimit;i++){
             Shot s=g.shots[i];
-            if(s.power==0||(s.owner<0)!=hostile)continue;
+            if(s.power==0||(s.owner<0)!=hostile||s.x< -230||s.x>1510)continue;
             if(hostile){
-                oval(s.x,s.y,16,10,0x60ff7d45);oval(s.x,s.y,9,9,0xffff7434);oval(s.x,s.y,5,5,WHITE);
+                if(s.tracker>=0){
+                    line(s.x,s.y,s.x-s.vx*6,s.y-s.vy*6,0x73ffe3b6,8);
+                    line(s.x,s.y,s.x-s.vx*2,s.y-s.vy*2,0xd9fff3cf,6);
+                }
+                c.save();c.rotate((float)Math.toDegrees(Math.atan2(s.vy,s.vx)),s.x,s.y);
+                sheet(ammo,RelayArt.AMMO[5],s.x,s.y,s.tracker>=0?50:35);c.restore();
             }else{
                 int id=g.team[s.owner].id;
                 float w=SIZE[g.team[s.owner].model]*(s.charged||s.kind==MEGA?1.55f:1)*(g.team.length>2?.83f:1);
@@ -432,7 +524,11 @@ final class GulfArt {
                     box(x,s.y-4,len,8,COLORS[id]);box(x,s.y-1,len,2,WHITE);
                 }else{
                     if(s.age==1)w=Math.min(w*.42f,s.vx);
-                    sheet(ammo,BULLETS[s.kind==ROCKET||g.team[s.owner].model==8?4:id],s.x+(s.age==1?w/2:0),s.y,w);
+                    // A spread exits at the muzzle, then turns along its actual displacement.
+                    boolean spread=s.age==2&&s.offset!=0;
+                    if(spread){c.save();c.rotate((float)Math.toDegrees(Math.atan2(s.offset,s.vx)),s.x,s.y);}
+                    sheet(ammo,RelayArt.AMMO[g.coolant?2:s.kind==ROCKET?0:s.kind==MEGA||g.team[s.owner].model==8?4:s.kind==PLASMA?1:s.kind==BOLT?3:id],s.x+(s.age==1?w/2:0),s.y,w);
+                    if(spread)c.restore();
                 }
             }
         }
@@ -462,13 +558,13 @@ final class GulfArt {
         fireballs.aftermath(c,b,full);
     }
     private void effects(Gulf g){
-        int w=spark.getWidth()/4,h=spark.getHeight()/4;
         for(Flash f:g.effects)if(f.age<(f.blast?29:19)){
             if(f.blast){
                 fireballs.fire(c,f.x,f.y,f.size*.54f,f.age,((int)f.x)&15,full,false);
                 continue;
             }
-            int n=f.age*8/19+(f.blast?8:0),x=n%4*w,y=n/4*h;
+            int[] frame=RelayArt.IMPACT[g.coolant?1:f.size>68?2:0];
+            int x=frame[0],y=frame[1],w=frame[2],h=frame[3];
             float r=f.size*(.32f+f.age*.019f);
             src.set(x,y,x+w,y+h);dst.set(f.x-r,f.y-r,f.x+r,f.y+r);
             p.setAlpha(Math.min(255,(19-f.age)*34));c.drawBitmap(spark,src,dst,p);
@@ -539,15 +635,24 @@ final class GulfArt {
     }
     void draw(Canvas canvas,Gulf g,boolean motion,boolean playing,Art graphics,boolean touchscreen){
         c=canvas;art=graphics;touch=touchscreen;full=motion;
-        background(g);routes(g);props(g);ammo(g,false);
+        background(g);routes(g);
         int n=0;
+        // Floor markings stay below everyone. Tall props occlude only traffic behind them.
+        for(int i=0;i<g.traps.length;i++){
+            Prop h=g.traps[i];
+            if(h.hp<=0||h.x< -163||h.x>1443)continue;
+            if(g.route!=0||h.kind==OIL||h.kind==GAP||h.kind==RAMP)hazard(g,h);
+            else n=insert(n,36+i,h.y);
+        }
+        pickups(g);ammo(g,false);
         for(int i=0;i<g.bots.length;i++){
             Bot b=g.bots[i];if(b.hp>0&&b.x<1490)n=insert(n,i,b.y);
         }
         for(Driver d:g.team)if(d.hp>0)n=insert(n,32+d.seat,d.y);
         for(int i=0;i<n;i++){
             if(order[i]<32)robot(g,g.bots[order[i]]);
-            else player(g,g.team[order[i]-32]);
+            else if(order[i]<36)player(g,g.team[order[i]-32]);
+            else hazard(g,g.traps[order[i]-36]);
         }
         if(g.finish>0){
             Breakup end=g.encounter.breakup;
@@ -564,15 +669,23 @@ final class GulfArt {
             if(g.route!=2)fireballs.pool(c,d.x+69,d.y,88,63);
         }
         ammo(g,true);effects(g);
+        if(g.encounter.carry!=0&&g.tick<120){
+            Driver d=g.team[g.encounter.sourceSeat];
+            float u=Math.min(1,g.tick/40f);
+            float x=d.muzzleX()-20,y=d.muzzleY(false)-40-(1-u)*(1-u)*75;
+            oval(x,y,26,24,0xc5111a38);
+            oval(x,y+22,17,2,g.encounter.team[d.seat].hero.color);
+            module(canvas,g.encounter.carry,x,y,42);c=canvas;
+        }
         if(g.arc>0)Art.arc(c,p,g.zx,g.zy,g.tx,g.ty,g.arc);
         if(playing)hud(g);
-        if(g.finish>99){
+        if(playing&&g.finish>99){
             Hero h=Hero.ALL[g.team[g.finisher].id];
             float t=Fight.clamp((g.finish-99)/14f,0,1);
             box(0,177,1280*t,102,0xe10a0b19);box(0,177,1280*t,4,GOLD);
             if(t==1){
                 label(g.route==0?"TITAN DOWN":g.route==1?"ABYSS DOWN":"FORTRESS DOWN",437,244,52,GOLD);
-                int pair=g.encounter.pairMask;
+                int pair=g.encounter.bestDuo();
                 if(pair==0)art.cast.figure(c,h,Cast.WIN,310,368,255,255);
                 else for(Driver d:g.team)if((pair&(1<<d.seat))!=0){
                     art.cast.figure(c,Hero.ALL[d.id],Cast.WIN,d.seat==Integer.numberOfTrailingZeros(pair)?310:965,368,255,255);

@@ -25,6 +25,7 @@ final class RunSave {
             buf.putFloat(g.scroll);
             for(int[] member:g.people)for(int x:member)buf.putInt(x);
         }else for(int i=0;i<f.players;i++)for(int x:f.team[i].saved)buf.putInt(x);
+        for(int x:f.bankPairs)buf.putInt(x);
         CRC32 crc=new CRC32();crc.update(buf.array(),0,buf.position());buf.putInt((int)crc.getValue());
         return Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(buf.array(),buf.position()));
     }
@@ -45,7 +46,14 @@ final class RunSave {
             if(road==null){
                 for(int[] pilot:saved)for(int j=0;j<pilot.length;j++)pilot[j]=b.getInt();
             }else if(!Float.isFinite(road.scroll)||road.level<1||road.level>4)return false;
+            // Legacy payloads end with the CRC. New payloads also bank duo contributions.
+            int[] pairs=new int[16];
+            if(b.remaining()==68)for(int i=0;i<16;i++){
+                pairs[i]=b.getInt();
+                if(pairs[i]<0||pairs[i]>0&&(i>=(1<<f.players)||Integer.bitCount(i)!=2))return false;
+            }
             if(b.remaining()!=4||score<0||tries<0)return false;
+            System.arraycopy(pairs,0,f.bankPairs,0,16);
             f.checkpoint=wave;f.bank=score;f.bankRelics=relics;f.bankKills=kills;f.bankPerfect=perfect;f.bankChain=chain;
             f.attempts=tries;
             if(road!=null)f.gulf.checkpoint=road;

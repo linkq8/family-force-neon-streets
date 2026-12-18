@@ -17,7 +17,7 @@ final class Art {
     }
     final Encore encore;
     final Cast cast;
-    final Bitmap market,shadow;
+    final Bitmap market;
     private final HeroArt family;
     Bitmap street;
     private final Bitmap[] streets=new Bitmap[District.ALL.length];
@@ -29,15 +29,14 @@ final class Art {
     private final RectF dest=new RectF();
     private final AssetManager assets;
     private final Redraw redraw;
-    // The two rail districts share the same three atlases and frame windows.
-    private final Frame[][][][] lineups=new Frame[4][][][];
-    private Frame[][][] robots;
-    // Source windows within the first idle cell, in original sheet pixels.
+    private final Frame[][][] lineups=new Frame[4][][];
+    private Frame[][] robots;
+    private static final int[][] FACING={null,{1,-1,1},{1,-1,1},{-1,1,1}};
     private static final Rect[][] HEADS={
         null,
-        {new Rect(37,11,115,89),new Rect(42,9,110,77),new Rect(56,42,120,106)},
-        {new Rect(65,50,135,120),new Rect(39,51,103,115),new Rect(48,41,116,109)},
-        {new Rect(41,14,109,82),new Rect(45,27,119,101),new Rect(46,33,124,111)}
+        {new Rect(839,285,925,371),new Rect(1040,278,1120,358),new Rect(1251,276,1336,361)},
+        {new Rect(822,293,905,376),new Rect(1035,298,1114,377),new Rect(1286,275,1379,368)},
+        {new Rect(830,282,907,359),new Rect(1032,279,1118,365),new Rect(1244,269,1342,367)}
     };
     void portrait(Canvas c,Hero h,RectF bounds){
         cast.portrait(c,h,bounds);
@@ -53,13 +52,13 @@ final class Art {
         if(loaded==District.MARKET){marketBadge(c,type,bounds);return;}
         int save=c.save();
         c.scale(-1,1,bounds.centerX(),bounds.centerY());
-        c.drawBitmap(robots[type][0][0].sheet,HEADS[loaded.legacyRank()][type],bounds,paint);
+        c.drawBitmap(robots[0][type].sheet,HEADS[loaded.legacyRank()][type],bounds,paint);
         c.restoreToCount(save);
     }
     final Bitmap padSkin;
     private final Frame[] spark;
     Art(AssetManager files) throws IOException {
-        assets=files;padSkin=bitmap("Districts/pad");cast=new Cast(files); encore=new Encore(files);family=new HeroArt(files); market=bitmap("market");shadow=bitmap("shadow");spark=grid("hit",4,4);
+        assets=files;padSkin=bitmap("Districts/pad");cast=new Cast(files); encore=new Encore(files);family=new HeroArt(files); market=bitmap("market");spark=strip("impact",RelayArt.IMPACT);
         redraw=new Redraw(files);
         BitmapFactory.Options preview=new BitmapFactory.Options();
         preview.inSampleSize=4;
@@ -74,7 +73,7 @@ final class Art {
         // callback that starts a district or switches to the next one.
         for(District route:District.ALL){
             if(route.vehicle())continue;
-            streets[route.ordinal()]=route==District.MARKET?marketStreet():bitmap(route.panorama());
+            streets[route.ordinal()]=route==District.MARKET?marketStreet():bitmap(route.panorama(),route==District.SUNDAE);
             int rank=route.legacyRank();
             if(rank>0&&lineups[rank]==null)lineups[rank]=loadFoes(route);
         }
@@ -107,30 +106,32 @@ final class Art {
         b.setHasAlpha(false);b.prepareToDraw();
         return b;
     }
-    private Frame[][][] loadFoes(District district)throws IOException{
-        Frame[][][] pages=new Frame[3][5][6];
-        for(int actor=0;actor<pages.length;actor++){
-            Frame[] atlas=grid(district.grids[actor]+"_anim",6,6);
-            for(int i=0;i<5;i++){
-                System.arraycopy(atlas,(i>=3?i+1:i)*6,pages[actor][i],0,6);
-            }
+    private Frame[][] loadFoes(District d)throws IOException{
+        switch(d.legacyRank()){
+        case 1:return new Frame[][]{strip("rail",RelayArt.RAIL),strip("railstrike",RelayArt.RAILSTRIKE)};
+        case 2:return new Frame[][]{strip("dock",RelayArt.DOCK),strip("dockstrike",RelayArt.DOCKSTRIKE)};
+        default:return new Frame[][]{strip("palace",RelayArt.PALACE),strip("palacestrike",RelayArt.PALACESTRIKE)};
         }
-        return pages;
+    }
+    private Frame[] strip(String name,int[][] cells)throws IOException{
+        Bitmap page=bitmap("Relay/"+name);
+        Frame[] result=new Frame[cells.length];
+        for(int i=0;i<cells.length;i++){
+            int[] r=cells[i];result[i]=new Frame(page,r[0],r[1],r[2],r[3]);
+        }
+        return result;
     }
     private Bitmap bitmap(String name)throws IOException{
+        return bitmap(name,false);
+    }
+    private Bitmap bitmap(String name,boolean tintFloor)throws IOException{
         try(InputStream stream=assets.open(name+".png")){
-            Bitmap b=BitmapFactory.decodeStream(stream);
+            BitmapFactory.Options opts=new BitmapFactory.Options();opts.inMutable=tintFloor;
+            Bitmap b=BitmapFactory.decodeStream(stream,null,opts);
             if(b==null)throw new IOException(name);
-            b.prepareToDraw();
+            if(!tintFloor)b.prepareToDraw();
             return b;
         }
-    }
-    private Frame[] grid(String path,int columns,int rows)throws IOException{
-        Bitmap sheet=bitmap(path);
-        int w=sheet.getWidth()/columns,h=sheet.getHeight()/rows;
-        Frame[] result=new Frame[columns*rows];
-        for(int i=0;i<result.length;i++)result[i]=new Frame(sheet,i%columns*w,i/columns*h,w,h);
-        return result;
     }
     private void draw(Canvas c,Frame frame,float x,float y,int direction,float size,float pivotX,float pivotY,int alpha){
         int save=c.save();c.translate(Math.round(x),Math.round(y));c.scale(direction,1);
@@ -139,7 +140,7 @@ final class Art {
         paint.setAlpha(alpha);c.drawBitmap(frame.sheet,frame.src,dest,paint);paint.setAlpha(255);c.restoreToCount(save);
     }
     void shadow(Canvas c,float x,float y,float radius){
-        dest.set(x-radius,y-12,x+radius,y+12); c.drawBitmap(shadow,null,dest,paint);
+        dest.set(x-radius,y-12,x+radius,y+12); paint.setAlpha(114);c.drawBitmap(spark[4].sheet,spark[4].src,dest,paint);paint.setAlpha(255);
     }
     void reflection(Canvas c,Fight f,Fight.Enemy enemy){
         int save=c.save();
@@ -201,23 +202,50 @@ final class Art {
             if(e.state==Fight.THROWN)c.rotate(-360*e.age*e.face/29f,e.x,e.y-95);
             redraw.enemy(c,e,clock,alpha);c.restore();return;
         }
-        int row=0;float phase=(clock%51)/51f;
+        // Floating drive units coast under thrust. Keep the contact pose
+        // aligned with frame eight of the strike, independent of display Hz.
+        float height=loaded.heights[e.type]*.91f;
+        float lift=0,angle=0,dx=0,anchor=.5f;
+        boolean punch=false;
+        int facing=FACING[loaded.legacyRank()][e.type];
+        int save=c.save();
         switch(e.state){
-            case Fight.READY:if(e.moving){row=1;phase=e.walk;}break;
-            case Fight.WINDUP:row=2;phase=.30f*e.age/e.wind;break;
-            case Fight.STRIKE:row=2;phase=.34f+.66f*e.age/23;break;
-            case Fight.RECOIL:row=3;phase=e.age/15f;break;
-            case Fight.FALL:row=4;phase=Math.min(.99f,e.age/37f);break;
+            case Fight.READY:
+                if(e.moving){
+                    lift=10+3*(float)Math.sin(e.walk*6.283);
+                    angle=5;
+                    if(alpha==255)draw(c,spark[3],e.x-e.face*height*.3f,e.y-13,
+                        e.face,26+(clock%4)*2,.5f,.5f,171);
+                }else lift=2+2*(float)Math.sin(clock*.106+e.type);
+                break;
+            case Fight.WINDUP:
+                float wind=Math.min(1,e.age/(float)Math.max(1,e.wind));
+                angle=-8*wind;dx=-8*wind;break;
+            case Fight.STRIKE:
+                float reach=Math.max(0,1-Math.abs(e.age-8)/9f);
+                punch=e.age>=4&&e.age<=14;
+                angle=e.age<4?-8+e.age*3:reach*3;
+                dx=reach*11;
+                if(punch){height*=.86f;anchor=.415f;facing=1;}
+                break;
+            case Fight.RECOIL:angle=-12*Math.max(0,1-e.age/14f);break;
+            case Fight.THROWN:angle=-360*e.age/29f;break;
+            case Fight.FALL:
+                float slump=Math.min(1,e.age/21f);
+                angle=-83*slump;lift=-height*.22f*slump;
+                alpha=Math.min(alpha,Math.max(0,(56-e.age)*11));break;
         }
-        Frame[] strip=robots[e.type][row];
-        Frame frame=strip[Math.min(strip.length-1,(int)(phase*strip.length))];
-        float height=loaded.heights[e.type];
-        draw(c,frame,e.x,e.y,e.face,height,.5f,.94f,e.hp==0?Math.min(alpha,(56-e.age)*12):alpha);
+        float y=e.y-e.z-lift;
+        c.translate(e.x+dx*e.face,y);
+        c.rotate(angle*e.face,0,-height*(e.state==Fight.THROWN||e.state==Fight.FALL?.5f:.12f));
+        draw(c,robots[punch?1:0][e.type],0,0,e.face*facing,height,anchor,.972f,alpha);
+        c.restoreToCount(save);
     }
     void sparks(Canvas c,Fight f){
         if(f.fxTicks>0){
-            int frame=(11-f.fxTicks)*8/11;
-            draw(c,spark[frame+(f.chargedHit?8:0)],f.fx,f.fy,f.face,f.chargedHit?135:76,.5f,.5f,255);
+            int age=11-f.fxTicks;
+            float size=(f.chargedHit?119:69)*(.62f+.48f*(float)Math.sin(Math.max(0,age)*.285f));
+            draw(c,spark[f.chargedHit?2:f.material==1?1:0],f.fx,f.fy,f.face,size,.5f,.5f,Math.min(255,f.fxTicks*49));
         }
     }
 }

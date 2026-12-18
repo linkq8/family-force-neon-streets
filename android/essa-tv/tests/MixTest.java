@@ -60,12 +60,12 @@ public class MixTest {
         for(int i=0;i<9;i++)check(window.adjust(size,2000,false)==size,"recovery hold");
         size=window.adjust(size,2000,true);
         check(size==2000,"capacity and timer reset");
-        for(int i=1;i<=40;i++){
+        for(int i=1;i<=50;i++){
             size=window.adjust(size,2000,false);
-            check(size==Math.max(1440,2000-240*(i/10)),"gradual latency recovery");
+            check(size==Math.max(1200,2000-240*(i/10)),"gradual latency recovery");
         }
         check(window.adjust(960,960,false)==960,"small device buffer");
-        System.out.println("PASS bounded output recovery and gradual return to 30 ms");
+        System.out.println("PASS bounded output recovery and gradual return to 25 ms");
         String[] names={"confirm","punch","damage","kick","victory","move","guard","parry","ready","gate","alert","quake","defeat","air","titan","smash","blizzard","sky"};
         MixBus bus=new MixBus(names.length);short[] out=new short[960];
         check(!bus.mix(out),"cold start");
