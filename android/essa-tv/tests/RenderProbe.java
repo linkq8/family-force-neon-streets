@@ -207,8 +207,8 @@ public class RenderProbe {
     static void update()throws Exception{
         org.json.JSONArray releases=new org.json.JSONArray(new String(java.nio.file.Files.readAllBytes(
             java.nio.file.Paths.get(ROOT+"releases.json")),java.nio.charset.StandardCharsets.UTF_8));
-        String latest="2.5.0";
-        for(String v:new String[]{"1.0.0","2.2.0","2.3.0","2.3.1","2.4.0","2.5.0","2.5.1"}){
+        String latest="2.6.0";
+        for(String v:new String[]{"1.0.0","2.2.0","2.3.0","2.3.1","2.4.0","2.5.0","2.5.1","2.6.0","2.6.1"}){
             com.familyforce.updates.ReleasePolicy.Candidate c=com.familyforce.updates.ReleasePolicy.choose(releases,v,null);
             boolean old=com.familyforce.updates.ReleasePolicy.compare(latest,v)>0;
             if(old!=(c!=null)||old&&(!c.version.equals(latest)||c.sha.length()!=64||

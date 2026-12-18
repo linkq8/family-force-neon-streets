@@ -1,6 +1,6 @@
 # Family Force • Heroes on Android TV
 
-**Neon · Nine-stage campaign 2.5.0 · Android TV and touchscreen phones · 1–4 local players.** This source tree targets the existing offline package `com.familyforce.essa.tv`. The approved title and both focus states are in `Neon/`. The HUD uses crops from the calm lineup. The stage and combat art keep their original files. Android selects the FF launcher mark and banner from `res/` using television and density qualifiers.
+**Neon · Nine-stage campaign 2.6.0 · Android TV and touchscreen phones · 1–4 local players.** This source tree targets the existing offline package `com.familyforce.essa.tv`. The approved title and both focus states are in `Neon/`. The HUD uses crops from the calm lineup. The stage and combat art keep their original files. Android selects the FF launcher mark and banner from `res/` using television and density qualifiers.
 
 The opening presents the approved 720p mix B at 60 fps. Native video playback owns the screen until completion or skip. Game frames, audio preparation and art loading resume afterwards. The art worker prepares the cast, enemy sheets and scenery before stage selection to avoid decoding PNGs during stage transitions. Combat runs on a 60 Hz simulation clock. Late frames reduce ambient detail in two steps without changing inputs, attack windows, timing or hazard indicators. The frame rate request is a preference. Verify frame delivery on hardware before shipping.
 
@@ -22,7 +22,9 @@ Neon Market → Sundae Palace → Gulf Run → Midnight Transit → Moonlit Harb
 
 Select the same stage and party in the same order to resume the last checkpoint. Choosing Restart while paused clears the checkpoint for that party and stage. Training stays separate. In vehicles steer up or down, hold fire and use the existing jump action to clear obstacles. On the keyboard, use Space to fire and L to jump.
 
-Version 2.5.0 retains the package name and signing certificate for existing installations. The Android TV emulator cleared all nine stages in solo and four-player tests. Audio timing passed on the latest run of each stage. Frame pacing exceeded the 33.5 ms maximum in Sundae Palace, Gulf Run, Ocean Rush and Sky Strike. Device performance may vary.
+Version 2.6.0 retains the package name and signing certificate for existing installations. The campaign carries one-time rewards between stages. When an enemy drops a module, move onto it within five seconds to claim the vehicle bonus. The update also refreshes nine robots, weapon pickups and projectiles, and aligns mines, barriers and ramps with the road view.
+
+The Android TV preview completed all nine stages in solo and four-player tests. In the most recent emulator measurements, eight stages passed audio timing and two passed all timing checks. Sundae Palace showed audio clock drift. Frame pacing varied under load. Physical phones, TVs and controllers still need testing.
 
 ## Local play
 
@@ -132,7 +134,7 @@ Review the timing thresholds in `tests/MarketProbe.java`. The current screen req
 
 The 2.3.0 emulator tests completed both stages in solo and four-player play. Frame pacing and audio timing varied across runs, including during the opening. Sustained 60 fps on hardware remains unverified.
 
-`./build.sh` signs `build/FamilyForce-Neon-2.5.0.apk` with the existing TV test certificate for upgrade compatibility. The manifest disables debugging by default. Run `python3 tests/check_arcade.py` and `python3 tests/check_likeness.py` to check the output. Test installation over the previous version, the opening, both launchers, input and sustained frame delivery before distribution. This game requires a controller or keyboard for combat. The other Android campaign and Unity app are separate.
+`./build.sh` signs `build/FamilyForce-Neon-2.6.0.apk` with the existing TV test certificate for upgrade compatibility. The manifest disables debugging by default. Run `python3 tests/check_arcade.py` and `python3 tests/check_likeness.py` to check the output. Test installation over the previous version, the opening, both launchers, input and sustained frame delivery before distribution. This game requires a controller or keyboard for combat. The other Android campaign and Unity app are separate.
 
 For an installed build on a **disposable emulator**, replace the sample serial and run these checks separately. Each restarts the game and changes emulator input and log state. The crew and portrait checks write captures and timings under `build/likeness/`.
 
