@@ -1,0 +1,52 @@
+PASS bounded startup, encounter routing, stems, heap fallback, cancellation and cursors
+PASS ESSA dir=1 phases=1200 settle=4 waist=PASS keys=5 mesh-anchor=0.00002px
+PASS ESSA dir=-1 phases=1200 settle=4 waist=PASS keys=5 mesh-anchor=0.00002px
+PASS ADAM dir=1 phases=1200 settle=4 waist=PASS keys=8 mesh-anchor=0.03524px
+PASS ADAM dir=-1 phases=1200 settle=4 waist=PASS keys=8 mesh-anchor=0.03524px
+PASS SHAIKHA dir=1 phases=1200 settle=4 waist=PASS keys=6 mesh-anchor=0.02171px
+PASS SHAIKHA dir=-1 phases=1200 settle=4 waist=PASS keys=6 mesh-anchor=0.02171px
+PASS SULAIMAN dir=1 phases=1200 settle=4 waist=PASS keys=6 mesh-anchor=0.00335px
+PASS SULAIMAN dir=-1 phases=1200 settle=4 waist=PASS keys=6 mesh-anchor=0.00002px
+PASS consumer timing, starvation fallback, fast routes, late-callback effect budget
+PASS shield, one repair, cache, team cover, aerial relay, expert cost
+PASS shared actions and costs, missed ice, burst, splash, air dash, timing, directions, duo save
+PASS nine durable checkpoints, corruption and training isolation
+PASS direct training, nine medal sets, shock and jump, depth assist, dodge cancel, team slam
+PASS stalls, collection, hero abilities, split twin, nine goals
+PASS 370045 checks
+PASS toe, crest, slope and cryo delay, 16 parties
+PASS 8 links x 4 parties x 4 leads, 1522 relay assertions
+PASS all three road forks, co-op rewards, banked gold
+PASS carrier, diving and surfacing, V flight, limited tracking and cloud cover
+PASS GULF 48 clears
+PASS OCEAN 48 clears
+PASS SKY 48 clears
+PASS Gulf: 48 clears at 30/60/120Hz, 1-4P, 4 heroes, boss, muzzle, defeat, reset, upgrade, jump, transit
+PASS 256 idle + 512 sight/fire transforms, both directions and boss ports
+PASS 96 attack transitions, twin edges, stagger, reaction, 12 vehicle setups, voice priority
+PASS robot stride, opposite support and phase wrapping across 1001 samples
+PASS 12 original Relay strips, strict RGBA bounds and byte identity
+PASS opening 1280x720, 1260 equally spaced frames, 21 s, approved encore16 AAC and matching PCM
+PASS menu and opening hashes, 64 character pages, Gulf assets, 14 stereo loops / six locked layers, 51 cues, five phone and TV densities
+PASS native sheet matches reviewed SHA, full alpha bounds (321, 99, 2053, 656)
+PASS nine-stage campaign, fleet and soundtrack hashes.
+PASS 16 combat sheets, 48 windows and 7 fleet pages with strict RGBA margins
+PASS stereo peak control, headroom, release and reset
+PASS four calls, reserved channel, cooldown, peak and reset
+PASS bounded output recovery and gradual return to 25 ms
+PASS loop menu silent blocks=0
+PASS loop stage_market silent blocks=0
+PASS loop stage_transit silent blocks=0
+PASS loop stage_harbor silent blocks=0
+PASS loop stage_palace silent blocks=0
+PASS loop boss silent blocks=0
+PASS loop stage_sundae silent blocks=0
+PASS loop boss_sundae silent blocks=0
+PASS loop stage_gulf silent blocks=0
+PASS loop boss_gulf silent blocks=0
+PASS loop win silent blocks=0
+PASS loop loss silent blocks=0
+PASS loop stage_ocean silent blocks=0
+PASS loop stage_sky silent blocks=0
+PASS continuous boss-to-result transition and cue clock
+PASS 18 effects, 14 loops, stereo pan, rapid cues, stop/restart

@@ -15,7 +15,7 @@ import static com.familyforce.essa.tv.EssaActivity.Arena.*;
 /** Menu input follows the letterboxed scene. The controls use the whole safe window. */
 final class TouchPad {
     static final int DEVICE=Crew.NONE+1;
-    static final int NO_HIT=-1, BACK=100, ACCEPT=101;
+    static final int NO_HIT=-1, BACK=100, ACCEPT=101, LEVEL=102;
     static final int STICK=0, PAUSE_BUTTON=11;
     // Coordinates in the approved 2172 x 724 control sheet and the 1280 x 720 reference viewport.
     private static final int[] ACTIONS={Fight.DASH,Fight.KICK,Fight.PUNCH,Fight.LEAP,
@@ -54,6 +54,7 @@ final class TouchPad {
     private int wheel=-1,trigger=-1;
     private float startY,anchor,target,triggerY;
     private boolean fired,hop,flick;
+    private float startX,roadX;
     boolean drive(Gulf.Driver car,MotionEvent event){
         int action=event.getActionMasked(),index=event.getActionIndex();
         if(action==MotionEvent.ACTION_CANCEL){clear();car.clear();return false;}
@@ -61,14 +62,18 @@ final class TouchPad {
             float sx=event.getX(index),sy=event.getY(index);
             if(distance2(PAUSE_BUTTON,sx,sy)<pauseRadius*pauseRadius*1.45f)return true;
             if(sx<left+458*scale){
-                if(wheel<0){wheel=event.getPointerId(index);startY=sy;anchor=target=car.y;}
+                if(wheel<0){wheel=event.getPointerId(index);startX=sx;roadX=0;startY=sy;anchor=target=car.y;}
             }else if(trigger<0){
                 trigger=event.getPointerId(index);triggerY=sy;fired=true;flick=false;
             }
         }
         for(int i=0;i<event.getPointerCount();i++){
             int id=event.getPointerId(i);float y=event.getY(i);
-            if(id==wheel)target=anchor+1.53f*(y-startY)/scale;
+            if(id==wheel){
+                target=anchor+1.53f*(y-startY)/scale;
+                float dx=(event.getX(i)-startX)/scale;
+                roadX=Math.copySign(Fight.clamp((Math.abs(dx)-18)/72,0,1),dx);
+            }
             if(id==trigger){
                 if(y>triggerY+12*scale){triggerY=y;flick=false;}
                 if(!flick&&triggerY-y>49*scale){hop=flick=true;triggerY=y;}
@@ -82,7 +87,7 @@ final class TouchPad {
         return false;
     }
     void applyRoad(Gulf.Driver p){
-        p.stick=0;p.drag=wheel>=0;p.target=target;
+        p.stick=0;p.throttle=wheel>=0?roadX:0;p.drag=wheel>=0;p.target=target;
         p.fire=trigger>=0;p.tap|=fired;p.jumpRequest|=hop;fired=hop=false;
     }
 
@@ -196,6 +201,7 @@ final class TouchPad {
                 if(v<637)return (int)(u/320);
                 return u>=1060?ACCEPT:u>=910?BACK:NO_HIT;
             case SELECT:
+                if(!a.trainingMode&&a.choice==0&&u>=603&&u<=1193&&v>=168&&v<=619)return LEVEL;
                 if(v>=637&&u>=65&&u<465)return u<257?ACCEPT:BACK;
                 return row(u,v,82,PICK_TOP,475,a.pitch(),a.rows().length);
             case PAUSE:return row(u,v,426,277,420,68,PAUSE_ROWS.length);

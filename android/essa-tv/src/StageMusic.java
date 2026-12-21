@@ -23,18 +23,24 @@ final class StageMusic implements Runnable {
     private final AssetManager assets;
     private final String[] clips;
     private final MixBus bus;
+    private final ScoreAhead ahead=new ScoreAhead();
     void accent(int ms){bus.accent(ms);}
-    void call(int id){bus.call(clips.length-4+id);}
+    void call(int id){bus.call(clips.length-4+id);signalCue();}
     void intensity(float intensity){bus.intensity=Math.max(0,Math.min(1,intensity));}
     private final Thread worker;
-    private volatile boolean closing;
+    private volatile boolean closing,asleep;
+    private void signalCue(){
+        // A playing sink is already driven by the hardware pull deadline.
+        // Extra controller events need not interrupt each timed park.
+        if(asleep)LockSupport.unpark(worker);
+    }
     private volatile AudioTrack sink;
     // Read-only output counters for the on-device performance probe.
     int underruns(){
         AudioTrack active=sink;
         return active==null?0:active.getUnderrunCount();
     }
-    private String requested;
+    private volatile String requested;
     StageMusic(AssetManager assets,String[] clips){
         this.assets=assets;this.clips=clips;
         bus=new MixBus(clips.length);
@@ -64,8 +70,7 @@ final class StageMusic implements Runnable {
             long bytes=fd.getLength();
             if(bytes<4||(bytes&1)!=0||bytes>Integer.MAX_VALUE)throw new IOException(name);
             MappedByteBuffer pages=input.getChannel().map(FileChannel.MapMode.READ_ONLY,fd.getStartOffset(),bytes);
-            // Fault in once on the loading thread, before the first audio deadline.
-            return pages.load().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+            return pages.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer();
         }catch(IOException|UnsupportedOperationException ex){
             // Alternate asset providers can expose only compressed streams.
             return read(name,0);
@@ -74,19 +79,24 @@ final class StageMusic implements Runnable {
     void select(String name){
         prepare();
         if(name.equals(requested))return;
-        requested=name;bus.select(name);LockSupport.unpark(worker);
+        requested=name;bus.select(name);signalCue();ahead.cue(name);
         if(Log.isLoggable("ArcadeMix",Log.DEBUG))Log.d("ArcadeMix","music "+name);
     }
     void play(int id,float l,float r,float pitch){
-        prepare();bus.trigger(id,l,r,pitch);LockSupport.unpark(worker);
+        play(id,l,r,pitch,1);
+    }
+    void play(int id,float l,float r,float pitch,int priority){
+        prepare();
+        if(!bus.trigger(id,l,r,pitch,priority))return;
+        signalCue();
         if(Log.isLoggable("ArcadeMix",Log.DEBUG))Log.d("ArcadeMix",clips[id]+" "+l+" "+r+" "+pitch);
     }
     void stop(){
         if(requested!=null&&Log.isLoggable("ArcadeMix",Log.DEBUG))Log.d("ArcadeMix","music stop");
-        requested=null;bus.silence();LockSupport.unpark(worker);
+        requested=null;bus.silence();LockSupport.unpark(worker);ahead.cue(null);
     }
-    void release(){closing=true;LockSupport.unpark(worker);}
-    private AudioTrack open(){
+    void release(){closing=true;LockSupport.unpark(worker);ahead.close();}
+    private AudioTrack open(MixBus.OutputWindow window){
         int stereo=AudioFormat.CHANNEL_OUT_STEREO,pcm=AudioFormat.ENCODING_PCM_16BIT;
         int min=AudioTrack.getMinBufferSize(MixBus.HZ,stereo,pcm);
         AudioTrack output=new AudioTrack.Builder().setAudioAttributes(new AudioAttributes.Builder()
@@ -97,8 +107,15 @@ final class StageMusic implements Runnable {
             .setBufferSizeInBytes(Math.max(min*2,4*MixBus.FRAMES*4)).build();
         // Reserve capacity for slow devices but don't queue that entire capacity
         // ahead of new hits. The audio service enforces the route's minimum.
-        if(output.getState()==AudioTrack.STATE_INITIALIZED)
-            output.setBufferSizeInFrames(MixBus.OutputWindow.TARGET+MixBus.FRAMES);
+        if(output.getState()==AudioTrack.STATE_INITIALIZED){
+            boolean fast=output.getPerformanceMode()==AudioTrack.PERFORMANCE_MODE_LOW_LATENCY;
+            // One 1088-frame TV pull plus 64 frames of reserve. OutputWindow
+            // falls back to the longer window on the first underrun.
+            int requestedFrames=fast?MixBus.FRAMES*3/2:MixBus.HZ*24/1000;
+            int accepted=output.setBufferSizeInFrames(requestedFrames);
+            window.configure(accepted);
+            Log.i("EssaTV","Audio window fast="+fast+" requested="+requestedFrames+" accepted="+accepted);
+        }
         return output;
     }
     @Override public void run(){
@@ -114,11 +131,13 @@ final class StageMusic implements Runnable {
                     bus.stems[i]=score("Score/"+file);
                     if(bus.stems[i].limit()*2!=bus.songs[i].limit())throw new IOException("Stem length "+file);
                 }
+                ahead.bind(i,bus.songs[i],bus.stems[i]);
             }
         }catch(IOException ex){Log.e("EssaTV","Missing audio data",ex);return;}
+        ahead.start();
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
-        // Submit 2.5 ms slices. A full sink holds at most one uncommitted slice ahead of a new cue.
-        final int slice=MixBus.FRAMES/4;
+        // Submit 1.25 ms slices. A full sink holds at most one uncommitted slice ahead of a new cue.
+        final int slice=MixBus.FRAMES/8;
         short[] block=new short[slice*2];
         int retry=100;
         while(!closing){
@@ -126,17 +145,27 @@ final class StageMusic implements Runnable {
             boolean playing=false;
             MixBus.OutputWindow window=new MixBus.OutputWindow();
             int previousUnderruns=0,checks=0;
+            OutputCadence cadence=new OutputCadence();
             try{
                 while(!closing){
-                    if(!bus.mix(block)){
-                        if(playing){sink.pause();sink.flush();playing=false;}
-                        LockSupport.park();continue;
-                    }
+                    // Opening the device may wait on the audio service. Do it
+                    // before picking an effect, and never on the display thread.
                     if(sink==null){
-                        sink=open();
+                        sink=open(window);
                         if(sink.getState()!=AudioTrack.STATE_INITIALIZED)throw new IllegalStateException("unavailable");
                         previousUnderruns=sink.getUnderrunCount();
                         Log.i("EssaTV","Output connected 48000 stereo");
+                    }
+                    if(!bus.mix(block)){
+                        if(playing){sink.pause();sink.flush();playing=false;cadence.reset();}
+                        // Publish the sleeping state before the second read.
+                        // A cue between the first read and park cannot be lost.
+                        asleep=true;
+                        if(!bus.mix(block)){
+                            if(!closing)LockSupport.park();
+                            asleep=false;continue;
+                        }
+                        asleep=false;
                     }
                     int pos=0;
                     if(!playing){
@@ -145,7 +174,7 @@ final class StageMusic implements Runnable {
                         if(pos<0)throw new IllegalStateException("prime "+pos);
                         sink.play();playing=true;
                     }
-                    long stalled=0;
+                    long stalled=0, due=0;
                     while(pos<block.length&&!closing){
                         int n=sink.write(block,pos,block.length-pos,AudioTrack.WRITE_NON_BLOCKING);
                         if(n<0)throw new IllegalStateException("write "+n);
@@ -154,8 +183,15 @@ final class StageMusic implements Runnable {
                             long now=android.os.SystemClock.elapsedRealtime();
                             if(stalled==0)stalled=now;
                             else if(now-stalled>1000)throw new IllegalStateException("output stalled");
-                            LockSupport.parkNanos(1_000_000L);
+                            LockSupport.parkNanos(cadence.retryNanos(System.nanoTime()));
                         }else{
+                            if(stalled!=0){
+                                long now=System.nanoTime();
+                                // Only defer work on a stable, healthy sink. A
+                                // starved or irregular route is replenished now.
+                                long margin=cadence.available(now);
+                                due=margin==0?0:now+margin;
+                            }
                             stalled=0;pos+=n;
                         }
                     }
@@ -165,9 +201,19 @@ final class StageMusic implements Runnable {
                     if(++checks>=MixBus.HZ/(10*slice)){
                         int current=sink.getUnderrunCount();
                         int size=sink.getBufferSizeInFrames();
+                        if(current>previousUnderruns){cadence.starved(System.nanoTime());due=0;}
+                        else if(size>MixBus.OutputWindow.TARGET)due=0;
                         int desired=window.adjust(size,sink.getBufferCapacityInFrames(),current>previousUnderruns);
                         if(desired!=size)sink.setBufferSizeInFrames(desired);
                         previousUnderruns=current;checks=0;
+                    }
+                    // play() wakes an idle mixer. During an active burst those
+                    // wakeups must not make us bake the entire next block early.
+                    // The effect remains queued for the next consumer deadline.
+                    while(due!=0&&!closing&&requested!=null){
+                        long wait=due-System.nanoTime();
+                        if(wait<=0)break;
+                        LockSupport.parkNanos(wait);
                     }
                 }
             }catch(RuntimeException error){

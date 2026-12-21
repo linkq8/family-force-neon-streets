@@ -1,6 +1,6 @@
 # Family Force • Heroes on Android TV
 
-**Neon · Nine-stage campaign 2.6.0 · Android TV and touchscreen phones · 1–4 local players.** This source tree targets the existing offline package `com.familyforce.essa.tv`. The approved title and both focus states are in `Neon/`. The HUD uses crops from the calm lineup. The stage and combat art keep their original files. Android selects the FF launcher mark and banner from `res/` using television and density qualifiers.
+**Neon · Nine-stage campaign 2.7.0 · Android TV and touchscreen phones · 1–4 local players.** This source tree targets the existing offline package `com.familyforce.essa.tv`. The approved title and both focus states are in `Neon/`. The HUD uses crops from the calm lineup. The stage and combat art keep their original files. Android selects the FF launcher mark and banner from `res/` using television and density qualifiers.
 
 The opening presents the approved 720p mix B at 60 fps. Native video playback owns the screen until completion or skip. Game frames, audio preparation and art loading resume afterwards. The art worker prepares the cast, enemy sheets and scenery before stage selection to avoid decoding PNGs during stage transitions. Combat runs on a 60 Hz simulation clock. Late frames reduce ambient detail in two steps without changing inputs, attack windows, timing or hazard indicators. The frame rate request is a preference. Verify frame delivery on hardware before shipping.
 
@@ -8,9 +8,17 @@ The audio thread streams fourteen approved loops and mixes up to eight pitched, 
 
 The opening plays at launch. Tap the screen or press Cross or Enter to skip it. **Settings → Play Intro** shows it again and returns to Settings. **Play** opens the roster and district picker. **Training** gives you a passive target and a full meter. **Settings** lets you check buttons and change layout, sound, motion and rumble.
 
+The [Runtime 42 integration report](qa/runtime42/REPORT_AR.md) covers the merged source after 2.6.0. The build reads combat frames from `Action/windows.txt` and the sea and sky poses from `Fleet/`. The SHA lists and staging checks cover the original PNGs. Neither the preview directory nor a prior APK is required.
+
+## Neon Market in 2.7.0
+
+Hold Guard near a tool for a quarter of a second to pick it up. Punch to use it, or keep Guard held and punch to throw it. Kick the barrier, jump it or walk around it. Break the glass to rescue the vendor. Stop the courier and open the shutter. Water conducts electricity near a damaged cabinet.
+
+The market uses four original sheets in `Bazaar/` and eight short sounds. The same input works with touch, keyboard and controllers. The [performance report](qa/runtime45/REPORT_AR.md) includes individual and four-player runs. Frame pacing can still vary on the Android TV emulator.
+
 ## Touchscreen play
 
-Tap **Play** or **Training**, tap a portrait, then **Ready**. Tap a stage to see its preview and tap **Start**. Tap the stage card to skip it. In combat, drag the left stick while tapping an attack. Hold **Guard** to block. **Dash** evades, **Combo** starts the short sequence, **Special** spends power and **Link** calls the family attack. Tap the pause icon to resume, restart, review controls or leave.
+Tap **Play** or **Training**, tap a portrait, then **Ready**. Tap a stage to see its preview and tap **Start**. Tap the stage card to skip it. In combat, drag the left stick while tapping an attack. Hold **Guard** to block. **Dash** evades, **Special** spends power and **Link** calls the family attack. Tap the pause icon to resume, restart, review controls or leave.
 
 The game keeps a 16:9 arena. The buttons move into two columns along the side of wide cover screens and two rows along the bottom when unfolded. After resizing, lift and place your thumbs again. Touch controls player one. Other players can join with controllers on the roster. Using the primary controller hides the overlay. Touch the screen to bring it back.
 
@@ -112,8 +120,10 @@ RESTAGE=1 bash tests/probe.sh emulator-5594 intro
 bash tests/panel.sh emulator-5594 0
 bash tests/panel.sh emulator-5594 1 market
 bash tests/panel.sh emulator-5594 1 sundae
-bash tests/panel.sh emulator-5594 4 market
-bash tests/panel.sh emulator-5594 4 sundae
+bash tests/tour.sh emulator-5594
+for route in market sundae gulf transit harbor ocean relay palace sky; do
+    bash tests/panel.sh emulator-5594 4 "$route" || echo "Review $route"
+done
 ```
 
 Set `PROBE_DIR` to an absolute local directory outside synchronized storage to keep traces and staged data there. The first command stages the game, compiles the test DEX and runs the production opening view. It uses the emulator's MediaCodec decoder and AudioTrack output. The game presents the original H.264 frames by timestamp and follows the 48 kHz playback clock. A static PCM track is decoded by the build from the movie's approved AAC. A device that cannot open the scheduled player can fall back to the embedded movie through VideoView. The intro check requires all 1,260 frames, the full soundtrack, no audio underruns and even spacing of video buffers submitted to SurfaceFlinger. The trace also measures display cadence over the interval between the first and last video submissions. Each presentation test verifies the temporary window is visible and unobscured via WindowManager. Older traces without that evidence cannot pass. The second command runs a single-color control. For a repeat movie check with the same staged inputs, use `bash tests/intro.sh emulator-5594`. To limit measurement overhead, the short traces defer file writes until the end of a normal run. Inspect the trace loss counters and both the presentation and audio results before packaging. Subsequent commands reuse the staged assets and DEX. Restage after changing the game. The panel runs the real Android View in a test window. It links Choreographer callbacks to SurfaceFlinger display frames and estimates effect timing from the Android audio timestamp. The report under `build/neon/panel-*` includes the Perfetto trace, frame counts, dropped or delayed frames, audio samples and effect offsets. The check requires every frame to be accounted for, the same cadence bounds as the offscreen probe below, and estimated cue offsets under 100 ms. Audio timestamps measure the virtual device. Physical speakers and Bluetooth can add latency. Use `PANEL_DETAIL=1` for a separate diagnostic trace with scheduler and GPU work.
@@ -134,7 +144,7 @@ Review the timing thresholds in `tests/MarketProbe.java`. The current screen req
 
 The 2.3.0 emulator tests completed both stages in solo and four-player play. Frame pacing and audio timing varied across runs, including during the opening. Sustained 60 fps on hardware remains unverified.
 
-`./build.sh` signs `build/FamilyForce-Neon-2.6.0.apk` with the existing TV test certificate for upgrade compatibility. The manifest disables debugging by default. Run `python3 tests/check_arcade.py` and `python3 tests/check_likeness.py` to check the output. Test installation over the previous version, the opening, both launchers, input and sustained frame delivery before distribution. This game requires a controller or keyboard for combat. The other Android campaign and Unity app are separate.
+`./build.sh` signs `build/FamilyForce-Neon-2.7.0.apk` with the existing TV test certificate for upgrade compatibility. The manifest disables debugging by default. Run `bash test.sh --media` to verify game logic, asset hashes and audio before building. Test installation over the previous version, the opening, both launchers, input and sustained frame delivery before distribution. Touch and keyboard inputs are available alongside controllers. The other Android campaign and Unity app are separate.
 
 For an installed build on a **disposable emulator**, replace the sample serial and run these checks separately. Each restarts the game and changes emulator input and log state. The crew and portrait checks write captures and timings under `build/likeness/`.
 

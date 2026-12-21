@@ -30,6 +30,25 @@ public class RenderProbe {
         b.recycle();
         System.out.println("captured "+name);
     }
+    // Separate reference pass with actors off camera. No production flag,
+    // no extra simulation ticks. Keep the ordinary four-player frames too.
+    static void scenery(EssaActivity.Arena view)throws Exception{
+        Fight f=view.f;
+        float[] x=new float[f.players+f.foes.length];
+        for(int i=0;i<f.players;i++){x[i]=f.team[i].x;f.team[i].x=-1800;}
+        for(int i=0;i<f.foes.length;i++){x[f.players+i]=f.foes[i].x;f.foes[i].x=-1800;}
+        int seats=f.players;
+        int[] hp=new int[f.foes.length];
+        for(int i=0;i<hp.length;i++){hp[i]=f.foes[i].hp;f.foes[i].hp=0;}
+        f.players=1; // Suppress the arrows for offscreen seats.
+        try{capture(view,"layout"+f.wave);}
+        finally{
+            f.players=seats;
+            for(int i=0;i<hp.length;i++)f.foes[i].hp=hp[i];
+            for(int i=0;i<f.players;i++)f.team[i].x=x[i];
+            for(int i=0;i<f.foes.length;i++)f.foes[i].x=x[f.players+i];
+        }
+    }
     // HardwareRenderer normally queues frames to RenderThread. Consume buffers
     // on a separate thread and time the delivered images, not just submissions.
     static void measure(EssaActivity.Arena v,int count,int frames)throws Exception{
@@ -142,7 +161,7 @@ public class RenderProbe {
             android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN|
             android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED|
             android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,PixelFormat.OPAQUE);
-        lp.packageName=shell.getPackageName();lp.setTitle("Family Force • Campaign 21");
+        lp.packageName=shell.getPackageName();lp.setTitle("Family Force • Runtime 44");
         lp.preferredRefreshRate=60;lp.setFitInsetsTypes(0);
         wm.addView(panel,lp);view.requestFocus();view.resume();
         System.out.println("READY campaign21");
@@ -207,8 +226,8 @@ public class RenderProbe {
     static void update()throws Exception{
         org.json.JSONArray releases=new org.json.JSONArray(new String(java.nio.file.Files.readAllBytes(
             java.nio.file.Paths.get(ROOT+"releases.json")),java.nio.charset.StandardCharsets.UTF_8));
-        String latest="2.6.0";
-        for(String v:new String[]{"1.0.0","2.2.0","2.3.0","2.3.1","2.4.0","2.5.0","2.5.1","2.6.0","2.6.1"}){
+        String latest="2.7.0";
+        for(String v:new String[]{"1.0.0","2.2.0","2.3.0","2.3.1","2.4.0","2.5.0","2.5.1","2.6.0","2.6.1","2.7.0","2.7.1"}){
             com.familyforce.updates.ReleasePolicy.Candidate c=com.familyforce.updates.ReleasePolicy.choose(releases,v,null);
             boolean old=com.familyforce.updates.ReleasePolicy.compare(latest,v)>0;
             if(old!=(c!=null)||old&&(!c.version.equals(latest)||c.sha.length()!=64||
@@ -280,9 +299,35 @@ public class RenderProbe {
         },settings);
         try{
             view.attach(new Art(assets));view.layout(0,0,1280,720);
+            if(args[0].equals("street")){
+                view.resume();view.touch.visible=false;
+                view.crew.reset(-1,Hero.ESSA);
+                for(int i=1;i<4;i++)if(!view.crew.join(24+i))throw new AssertionError("join");
+                view.screen=EssaActivity.Arena.SELECT;view.stage=view.choice=0;
+                MarketProbe.tap(view,66);
+                for(int step=0;step<36;step++)view.tick();
+                MarketProbe.tap(view,66);
+                int mask=0,layouts=0;
+                for(int step=0;step<8000&&view.screen==EssaActivity.Arena.GAME;step++){
+                    Fight f=view.f;
+                    if(f.street.age>=(f.wave==2?47:2)&&(layouts&(1<<f.wave))==0&&view.reveal==0){
+                        scenery(view);layouts|=1<<f.wave;
+                    }
+                    if(f.street.age>=(f.wave==0?6:f.wave==1?44:62)&&(mask&(1<<f.wave))==0&&view.reveal==0){
+                        capture(view,"street"+f.wave);mask|=1<<f.wave;
+                    }
+                    MarketProbe.drive(view);view.tick();
+                }
+                if(mask!=15||layouts!=15||!view.f.won)throw new AssertionError("four waves "+mask);
+                return;
+            }
             if(args[0].equals("tour")){campaign(view,Integer.parseInt(args[1]));return;}
             if(args[0].equals("updater")){update();return;}
-            if(args[0].equals("play")){play(context,view);return;}
+            if(interactive){
+                if(args.length>1&&!args[1].equals("home"))
+                    view.stage=District.valueOf(args[1].toUpperCase(java.util.Locale.ROOT)).ordinal();
+                play(context,view);return;
+            }
             if(args[0].equals("touch")){TouchProbe.run(view);return;}
             if(args[0].equals("gallery")){
                 view.screen=EssaActivity.Arena.GAME;

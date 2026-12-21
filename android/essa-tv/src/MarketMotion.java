@@ -7,10 +7,17 @@ final class MarketMotion {
     private static final int[] ESSA={12,13,14,15};
     private static final int[] FAMILY={8,9,9,10,12,11,13,13};
     private static final int[] LEFT={8,9,9,10,12,13,11,11};
+    // Animation only. Fight advances phase by distance / stride and
+    // Footwork uses the same distance for the stance foot. A longer
+    // cycle keeps the support foot planted at the original map speed.
+    private static final float WALK_CADENCE=.82f;
+    static float stride(Hero hero){
+        return (hero==Hero.ESSA?172f:239f*hero.scale)/WALK_CADENCE;
+    }
     static int heroStep(Hero hero,float cycle,int face){
         if(hero==Hero.ESSA)return ESSA[(int)(cycle*4+.5f)&3];
         int i=(int)(cycle*8)&7;
-        if(hero==Hero.ADAM)return 8+i;
+        if(hero==Hero.ADAM)return 8+((int)(cycle*8+.5f)&7);
         return hero==Hero.SULAIMAN&&face<0?LEFT[i]:FAMILY[i];
     }
     // 16 lateral weight samples per cycle. These only move the upper body,
@@ -23,8 +30,8 @@ final class MarketMotion {
     }
     static float lean(Fight h){
         if(h.action==Fight.FREE){
-            if(!h.moving)return .38f*(float)Math.sin(h.clock*.083+h.hero.ordinal());
-            return h.hero==Hero.ESSA?0:1.1f*sway(h.walk);
+            if(h.walkingPose()||h.pivot>0)return 0;
+            return .38f*(float)Math.sin(h.clock*.083+h.hero.ordinal());
         }
         if(h.action!=Fight.PUNCH&&h.action!=Fight.KICK)return 0;
         int hit=h.action==Fight.PUNCH?7:11;
@@ -37,7 +44,7 @@ final class MarketMotion {
         u-=Math.floor(u);
         return 12*u*(1-u);
     }
-    private static float ease(float x){
+    static float ease(float x){
         x=Math.max(0,Math.min(1,x));
         return x*x*(3-2*x);
     }

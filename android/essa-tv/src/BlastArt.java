@@ -155,9 +155,13 @@ final class BlastArt {
     }
     void aftermath(Canvas c,Breakup b,boolean full){
         if(b.age<=0||b.age>Breakup.END)return;
-        for(int i=0;i<=b.index;i++){
+        if(b.phase()==1&&b.elapsed()<5){
+            shock(c,b.cx(b.index),b.cy(b.index),b.height*(.085f+.032f*b.elapsed()),0x8394eafa,2);
+        }
+        // Bound concurrent plumes even during a chain reaction.
+        for(int i=Math.max(0,b.index-(full?3:1));i<=b.index;i++){
             boolean core=i==Breakup.TIME.length-1;
-            float size=core?min(176,b.height*.67f):b.height*(.19f+(i%3)*.035f);
+            float size=core?min(176,b.height*.67f):b.height*((i<3?.12f:i<6?.21f:.25f)+(i%3)*.024f);
             fire(c,b.cx(i),b.cy(i),size,b.age-Breakup.TIME[i],i*3+1,full,core);
         }
     }

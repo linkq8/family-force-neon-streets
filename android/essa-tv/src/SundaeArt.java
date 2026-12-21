@@ -161,17 +161,19 @@ final class SundaeArt {
     void draw(Canvas c,Enemy e,int clock,int alpha){
         int i=e.type,t=e.age;
         float k=HEIGHT[i]/(float)SPAN[i],life=e.ice>0?0:1;
-        float step=e.moving?(float)Math.sin(e.walk*Math.PI*2):0;
+        float moving=e.moving&&e.state==READY?life:0;
+        float step=moving*RobotRig.travel(e.walk);
+        float other=moving*RobotRig.travel(e.walk+.5f);
         float breath=(float)Math.sin(clock*.078+i)*life;
         float load=e.state==WINDUP||e.state==STRIKE?MarketMotion.brace(e):0;
         float force=e.state==STRIKE?MarketMotion.pulse(t,0,8,20):0;
         float lean=e.state==RECOIL?-6*life:e.state==FALL?-88*Math.min(1,t/27f):
-                e.state==HELD?-10:-5*load+4*force+breath*.7f;
+                e.state==HELD?-10:-5*load+4*force+breath*.25f;
         if(e.state==ENTRY)alpha=Math.min(alpha,t*22);
         if(e.hp==0)alpha=Math.min(alpha,Math.max(0,(56-t)*12));
         int save=c.save();
         if(e.state==ENTRY&&!e.boss)c.clipRect(0,0,1280,472+Math.min(240,t*10));
-        c.translate(e.x,e.y-e.z-Math.abs(step)*4-breath*1.3f);c.scale(e.face*k,k);
+        c.translate(e.x,e.y-e.z);c.scale(e.face*k,k);
         if(e.state==THROWN)c.rotate(-360*t/29f,0,-SPAN[i]*.5f);
         c.rotate(lean);c.translate(-CX[i],-BASE[i]);
         ink.setAlpha(alpha);
@@ -197,19 +199,19 @@ final class SundaeArt {
                 }
                 float a=0,dx=0,dy=0;
                 switch(j.id){
-                    case "left":a=6*step;dx=step*15;dy=-38*Math.max(0,step);break;
-                    case "right":a=-6*step;dx=-step*14;dy=38*Math.min(0,step);break;
-                    case "antenna":a=3*breath-16*force+7*load;break;
+                    case "left":dy=-36*moving*RobotRig.clearance(e.walk);a=-step*dy*.22f;dx=step*34;break;
+                    case "right":dy=-36*moving*RobotRig.clearance(e.walk+.5f);a=-other*dy*.22f;dx=other*34;break;
+                    case "antenna":a=6*breath-5*step-16*force+7*load;break;
                     case "hub":a=e.walk*360;break;
-                    case "fist":a=-10*load+5*force;break;
-                    case "arm":a=-10*load+breath;dx=force*(i==Sundae.PALM?390:52);break;
+                    case "fist":a=-15*load+10*force+6*step+3*breath;break;
+                    case "arm":a=-10*load+breath-6*step;dx=force*(i==Sundae.PALM?390:52);break;
                     case "leaves":a=-2*step-3*load+2*breath+3*force;break;
-                    case "white":a=-3*breath+(e.pattern==FROST||e.duet?-9*load+5*force:0);break;
-                    case "pink":a=3*breath+(e.pattern==FIST?-8*load+6*force:0);break;
-                    case "rose":a=2*step+14*load-7*force;break;
-                    case "blue":a=-2*step-14*load+7*force;break;
+                    case "white":a=-4*breath+3*other+(e.pattern==FROST||e.duet?-9*load+5*force:0);break;
+                    case "pink":a=4*breath+3*step+(e.pattern==FIST?-8*load+6*force:0);break;
+                    case "rose":a=7*step+14*load-7*force;break;
+                    case "blue":a=7*other-14*load+7*force;break;
                 }
-                if(dx>16){
+                if(dx>16&&"arm".equals(j.id)){
                     int x=i==Sundae.PALM?1187:1217,y=i==Sundae.PALM?363:372;
                     piston.set(x/2,y/2,x/2+9,y/2+23);
                     frame.set(x-10,y,x+dx+12,y+46);c.drawBitmap(b,piston,frame,ink);

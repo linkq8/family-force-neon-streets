@@ -1,0 +1,6 @@
+Runtime 41: 242 verified files
+Runtime 42: 266 verified files
+Runtime 42 == merged src/*.java
+202/202 asset contents matched by name and SHA-256 (76 audio)
+b41824e143e049378feae02cb4934720bf8e68294086e94b25393ac598d3571b  classes.dex (preview, production probe, fresh and cached reruns)
+78a0efbce6bdc8b618406d6c8f16203382cb1ae139bb11b429c1b3f8e1217d9d  classes.dex (isolated reuse experiment only)

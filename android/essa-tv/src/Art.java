@@ -15,6 +15,27 @@ final class Art {
                 throw new IllegalArgumentException("Atlas bounds "+src);
         }
     }
+    final Bitmap[] rails=new Bitmap[2];
+    private void buildRails(){
+        Paint edge=new Paint(Paint.ANTI_ALIAS_FLAG);
+        for(int mode=0;mode<2;mode++){
+            Bitmap rail=Bitmap.createBitmap(1280,72,Bitmap.Config.ARGB_8888);
+            Canvas canvas=new Canvas(rail);
+            canvas.drawColor(mode==1?0x528ceafa:0x30588cc2);
+            edge.setColor(mode==1?0xa6d9fbff:0x8097edff);
+            for(int x=0;x<1280;x+=80){
+                edge.setStrokeWidth(2);
+                canvas.drawLine(x,1,x+54,1,edge);
+                canvas.drawLine(x,71,x+54,71,edge);
+                if(mode==1){
+                    edge.setStrokeWidth(3);
+                    canvas.drawLine(x,36,x+47,19,edge);
+                    canvas.drawLine(x+47,19,x+80,36,edge);
+                }
+            }
+            rail.prepareToDraw();rails[mode]=rail;
+        }
+    }
     final Encore encore;
     final Cast cast;
     final Bitmap market;
@@ -29,15 +50,8 @@ final class Art {
     private final RectF dest=new RectF();
     private final AssetManager assets;
     private final Redraw redraw;
-    private final Frame[][][] lineups=new Frame[4][][];
-    private Frame[][] robots;
-    private static final int[][] FACING={null,{1,-1,1},{1,-1,1},{-1,1,1}};
-    private static final Rect[][] HEADS={
-        null,
-        {new Rect(839,285,925,371),new Rect(1040,278,1120,358),new Rect(1251,276,1336,361)},
-        {new Rect(822,293,905,376),new Rect(1035,298,1114,377),new Rect(1286,275,1379,368)},
-        {new Rect(830,282,907,359),new Rect(1032,279,1118,365),new Rect(1244,269,1342,367)}
-    };
+    private final EnemyCast company;
+    float railCharge;
     void portrait(Canvas c,Hero h,RectF bounds){
         cast.portrait(c,h,bounds);
     }
@@ -52,13 +66,14 @@ final class Art {
         if(loaded==District.MARKET){marketBadge(c,type,bounds);return;}
         int save=c.save();
         c.scale(-1,1,bounds.centerX(),bounds.centerY());
-        c.drawBitmap(robots[0][type].sheet,HEADS[loaded.legacyRank()][type],bounds,paint);
+        company.badge(c,loaded,type,bounds,paint);
         c.restoreToCount(save);
     }
     final Bitmap padSkin;
+    final StreetArt bazaar;
     private final Frame[] spark;
     Art(AssetManager files) throws IOException {
-        assets=files;padSkin=bitmap("Districts/pad");cast=new Cast(files); encore=new Encore(files);family=new HeroArt(files); market=bitmap("market");spark=strip("impact",RelayArt.IMPACT);
+        bazaar=new StreetArt(files);assets=files;padSkin=bitmap("Districts/pad");cast=new Cast(files); encore=new Encore(files);family=new HeroArt(files); market=bitmap("market");spark=strip("impact",RelayArt.IMPACT);
         redraw=new Redraw(files);
         BitmapFactory.Options preview=new BitmapFactory.Options();
         preview.inSampleSize=4;
@@ -73,20 +88,23 @@ final class Art {
         // callback that starts a district or switches to the next one.
         for(District route:District.ALL){
             if(route.vehicle())continue;
-            streets[route.ordinal()]=route==District.MARKET?marketStreet():bitmap(route.panorama(),route==District.SUNDAE);
-            int rank=route.legacyRank();
-            if(rank>0&&lineups[rank]==null)lineups[rank]=loadFoes(route);
+            streets[route.ordinal()]=route==District.MARKET?marketStreet():route==District.RELAY?relayStreet():bitmap(route.panorama(),route==District.SUNDAE);
         }
+        buildRails();
+        company=new EnemyCast(assets);
         sundae=new SundaeArt(assets,streets[District.SUNDAE.ordinal()]);
         gulf=new GulfArt(files,spark[0].sheet);
         select(District.MARKET,Hero.ESSA);
+    }
+    Bitmap preview(District d){
+        // The storm card uses the real panorama so the TV can reuse the texture.
+        return d==District.RELAY||d==District.MARKET?streets[d.ordinal()]:previews[d.ordinal()];
     }
     void warm(Hero h){family.select(h);}
     void select(District district,Hero hero){
         family.select(hero);
         if(loaded==district||district.vehicle())return;
         street=streets[district.ordinal()];
-        robots=lineups[district.legacyRank()];
         loaded=district;
     }
     // Bake the stationary street tint once at 1:1. The camera then scrolls through it.
@@ -106,18 +124,35 @@ final class Art {
         b.setHasAlpha(false);b.prepareToDraw();
         return b;
     }
-    private Frame[][] loadFoes(District d)throws IOException{
-        switch(d.legacyRank()){
-        case 1:return new Frame[][]{strip("rail",RelayArt.RAIL),strip("railstrike",RelayArt.RAILSTRIKE)};
-        case 2:return new Frame[][]{strip("dock",RelayArt.DOCK),strip("dockstrike",RelayArt.DOCKSTRIKE)};
-        default:return new Frame[][]{strip("palace",RelayArt.PALACE),strip("palacestrike",RelayArt.PALACESTRIKE)};
+    // Bake the static storm tint on the asset thread at display resolution.
+    // No extra full-screen blend (or resampling a panorama) in combat.
+    private Bitmap relayStreet()throws IOException{
+        Bitmap source=bitmap(District.RELAY.panorama(),true);
+        Bitmap out=Bitmap.createBitmap(2208,736,Bitmap.Config.ARGB_8888);
+        Canvas layer=new Canvas(out);
+        layer.drawBitmap(source,null,new Rect(0,0,2208,736),paint);
+        layer.drawColor(0x240c1838);source.recycle();
+        out.setHasAlpha(false);out.prepareToDraw();return out;
+    }
+    // A 2172x724 transparent page costs 6 MiB to upload even for one shadow.
+    // Decode the union of its frame rectangles once, retaining native pixels.
+    static Bitmap window(AssetManager files,String name,Rect bounds)throws IOException{
+        try(InputStream stream=files.open(name+".png")){
+            BitmapRegionDecoder reader=BitmapRegionDecoder.newInstance(stream,false);
+            try{
+                Bitmap page=reader.decodeRegion(bounds,null);
+                if(page==null||page.getWidth()!=bounds.width()||page.getHeight()!=bounds.height())
+                    throw new IOException("Incomplete "+name);
+                page.prepareToDraw();
+                return page;
+            }finally{reader.recycle();}
         }
     }
     private Frame[] strip(String name,int[][] cells)throws IOException{
-        Bitmap page=bitmap("Relay/"+name);
+        Bitmap page=window(assets,"Relay/"+name,RelayArt.HITS);
         Frame[] result=new Frame[cells.length];
         for(int i=0;i<cells.length;i++){
-            int[] r=cells[i];result[i]=new Frame(page,r[0],r[1],r[2],r[3]);
+            int[] r=cells[i];result[i]=new Frame(page,r[0]-RelayArt.HITS.left,r[1]-RelayArt.HITS.top,r[2],r[3]);
         }
         return result;
     }
@@ -202,44 +237,7 @@ final class Art {
             if(e.state==Fight.THROWN)c.rotate(-360*e.age*e.face/29f,e.x,e.y-95);
             redraw.enemy(c,e,clock,alpha);c.restore();return;
         }
-        // Floating drive units coast under thrust. Keep the contact pose
-        // aligned with frame eight of the strike, independent of display Hz.
-        float height=loaded.heights[e.type]*.91f;
-        float lift=0,angle=0,dx=0,anchor=.5f;
-        boolean punch=false;
-        int facing=FACING[loaded.legacyRank()][e.type];
-        int save=c.save();
-        switch(e.state){
-            case Fight.READY:
-                if(e.moving){
-                    lift=10+3*(float)Math.sin(e.walk*6.283);
-                    angle=5;
-                    if(alpha==255)draw(c,spark[3],e.x-e.face*height*.3f,e.y-13,
-                        e.face,26+(clock%4)*2,.5f,.5f,171);
-                }else lift=2+2*(float)Math.sin(clock*.106+e.type);
-                break;
-            case Fight.WINDUP:
-                float wind=Math.min(1,e.age/(float)Math.max(1,e.wind));
-                angle=-8*wind;dx=-8*wind;break;
-            case Fight.STRIKE:
-                float reach=Math.max(0,1-Math.abs(e.age-8)/9f);
-                punch=e.age>=4&&e.age<=14;
-                angle=e.age<4?-8+e.age*3:reach*3;
-                dx=reach*11;
-                if(punch){height*=.86f;anchor=.415f;facing=1;}
-                break;
-            case Fight.RECOIL:angle=-12*Math.max(0,1-e.age/14f);break;
-            case Fight.THROWN:angle=-360*e.age/29f;break;
-            case Fight.FALL:
-                float slump=Math.min(1,e.age/21f);
-                angle=-83*slump;lift=-height*.22f*slump;
-                alpha=Math.min(alpha,Math.max(0,(56-e.age)*11));break;
-        }
-        float y=e.y-e.z-lift;
-        c.translate(e.x+dx*e.face,y);
-        c.rotate(angle*e.face,0,-height*(e.state==Fight.THROWN||e.state==Fight.FALL?.5f:.12f));
-        draw(c,robots[punch?1:0][e.type],0,0,e.face*facing,height,anchor,.972f,alpha);
-        c.restoreToCount(save);
+        company.draw(c,loaded,e,clock,alpha,loaded==District.RELAY?railCharge:0);
     }
     void sparks(Canvas c,Fight f){
         if(f.fxTicks>0){

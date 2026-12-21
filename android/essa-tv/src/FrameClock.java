@@ -10,6 +10,13 @@ final class FrameClock {
     void reset(){
         last=-1;remainder=window=0;late=stable=0;lighter=busy=false;
     }
+    // The callback may already be late even if its vsync timestamp is perfectly
+    // periodic. Save bandwidth on this frame instead of waiting for a missed period.
+    void drawing(long lag,boolean gameplay){
+        if(!gameplay)return;
+        if(lag>=7_000_000L){lighter=true;stable=0;}
+        if(lag>=12_000_000L)busy=true;
+    }
     int advance(long now, boolean gameplay){
         if(last<0){last=now;return 0;}
         if(now<=last)return 0;
@@ -20,8 +27,8 @@ final class FrameClock {
             if(dt>25_000_000L){
                 late++;
                 // Reduce ambient load before the next one-second sample. Combat stays at 60 Hz.
-                if(late>=5||dt>80_000_000L)busy=true;
-                if(late>=2||dt>45_000_000L){lighter=true;stable=0;}
+                if(late>=3||dt>48_000_000L)busy=true;
+                lighter=true;stable=0;
             }
             if(window>=UNIT){
                 // Restore effects in two steps, with hysteresis to avoid flicker.

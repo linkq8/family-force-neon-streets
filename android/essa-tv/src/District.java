@@ -8,7 +8,7 @@ enum District {
     TRANSIT("Midnight Transit","transit","RAIL RUNNER","WARDEN","RAILMASTER 9","rail_runner","railmaster_9",222,221,328),
     HARBOR("Moonlit Harbor","harbor","LOADER","CRUSHER","TIDEBREAKER","cargo_loader","tidebreaker",279,276,338),
     OCEAN("Ocean Rush","ocean","SKIMMER","DIVER","ABYSS DREADNOUGHT",null,null,0,0,0),
-    RELAY("Storm Relay","relay","RAIL RUNNER","WARDEN","STORM CONDUCTOR","rail_runner","railmaster_9",222,221,328),
+    RELAY("Storm Relay","relay","ARC GUARD","COIL BOT","STORM CONDUCTOR","rail_runner","railmaster_9",222,221,328),
     PALACE("Neon Palace","palace","SENTINEL","VOX","SHADOW PRIME","palace_sentinel","shadow_prime",232,242,326),
     SKY("Sky Strike","sky","WASP","BOMBER","SKY FORTRESS",null,null,0,0,0);
 

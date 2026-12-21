@@ -1,0 +1,565 @@
+[
+  {
+    "group": "squad",
+    "stage": "market",
+    "evidence": [
+      "PANEL 1280x720 gpu=true hz=60.000004",
+      "ROUTE MARKET song=1 foes=8",
+      "AUDIO bufferFrames=1152 capacity=8720",
+      "VSYNC n=2101 fps=59.574 missedDraw=0 over25=1 p99=16.67 worst=266.67 toDrawP99=0.44 toDrawMax=1.15",
+      "RESULT won=true mask=15 defeats=8 score=35845",
+      "SOUND elapsed=35.634 played=35.632 rate=0.99993 maxSkewMs=15.00 underruns=0 stalls=0 changed=0 marketSamples=99 bossSamples=35 effects=171",
+      "java.lang.AssertionError: vsync delivery"
+    ],
+    "assessment": {
+      "vsync": {
+        "frames": 2101,
+        "fps": 59.5744704680852,
+        "p99_ms": 16.666666,
+        "worst_ms": 266.666656,
+        "over_25_ms": 1
+      },
+      "display": {
+        "frames": 2101,
+        "fps": 59.5468471879729,
+        "p99_ms": 19.692333,
+        "worst_ms": 284.945293,
+        "over_25_ms": 2
+      },
+      "trace_errors": [],
+      "main_thread": {
+        "simulation": {
+          "median_ms": 0.035416,
+          "p99_ms": 0.199875,
+          "max_ms": 1.069667,
+          "over_budget": 0
+        },
+        "canvas": {
+          "median_ms": 0.200458,
+          "p99_ms": 0.691375,
+          "max_ms": 1.53125,
+          "over_budget": 0
+        },
+        "cpu": {
+          "median_ms": 0.236625,
+          "p99_ms": 0.67,
+          "max_ms": 1.29875,
+          "over_budget": 0
+        },
+        "callback_delay": {
+          "median_ms": 2.545417,
+          "p99_ms": 5.934313,
+          "max_ms": 15.289064,
+          "over_budget": 0
+        },
+        "no_canvas": 0
+      },
+      "sound": {
+        "event_frames": 130,
+        "hit_frames": 18,
+        "median_event_ms": 40.97820866668701,
+        "max_event_ms": 64.11720966668702,
+        "worst_clock_ms": 15.004139000000578,
+        "underruns": 0,
+        "p95_event_ms": 62.51075033331299,
+        "median_queue_ms": 2.5,
+        "median_hit_delta_ms": 34.3638751666565
+      },
+      "visible": true,
+      "passed": false,
+      "compositor_misses_at_gap": 0,
+      "long_game_frames": 0,
+      "costliest_frame_ms": 1.550083,
+      "game_p99_ms": 0.821584,
+      "duplicate_vsync": 0,
+      "unrendered_duplicates": 0
+    },
+    "gaps": {
+      "Prediction Error, App Deadline Missed, Buffer Stuffing / Prediction Error": 1,
+      "Buffer Stuffing / None": 1
+    }
+  },
+  {
+    "group": "solo",
+    "stage": "market",
+    "evidence": [
+      "PANEL 1280x720 gpu=true hz=60.000004",
+      "ROUTE MARKET song=1 foes=8",
+      "AUDIO bufferFrames=1152 capacity=8720",
+      "VSYNC n=2058 fps=59.942 missedDraw=0 over25=1 p99=16.67 worst=50.00 toDrawP99=0.43 toDrawMax=3.17",
+      "RESULT won=true mask=15 defeats=8 score=21990",
+      "SOUND elapsed=34.699 played=34.703 rate=1.00010 maxSkewMs=18.69 underruns=0 stalls=0 changed=0 marketSamples=92 bossSamples=41 effects=128",
+      "java.lang.AssertionError: vsync delivery"
+    ],
+    "assessment": {
+      "vsync": {
+        "frames": 2058,
+        "fps": 59.941721678873336,
+        "p99_ms": 16.666666,
+        "worst_ms": 49.999998,
+        "over_25_ms": 1
+      },
+      "display": {
+        "frames": 2058,
+        "fps": 59.94239495048296,
+        "p99_ms": 19.419542,
+        "worst_ms": 60.424709,
+        "over_25_ms": 1
+      },
+      "trace_errors": [],
+      "main_thread": {
+        "simulation": {
+          "median_ms": 0.033834,
+          "p99_ms": 0.183583,
+          "max_ms": 0.672625,
+          "over_budget": 0
+        },
+        "canvas": {
+          "median_ms": 0.1742495,
+          "p99_ms": 0.682166,
+          "max_ms": 3.856917,
+          "over_budget": 0
+        },
+        "cpu": {
+          "median_ms": 0.21018799999999999,
+          "p99_ms": 0.585751,
+          "max_ms": 3.871375,
+          "over_budget": 0
+        },
+        "callback_delay": {
+          "median_ms": 2.5836385,
+          "p99_ms": 5.977145,
+          "max_ms": 13.585679,
+          "over_budget": 0
+        },
+        "no_canvas": 0
+      },
+      "sound": {
+        "event_frames": 102,
+        "hit_frames": 32,
+        "median_event_ms": 41.31966666668701,
+        "max_event_ms": 63.88274966668701,
+        "worst_clock_ms": 18.693363999998837,
+        "underruns": 0,
+        "p95_event_ms": 58.097250333312985,
+        "median_queue_ms": 2.4166666666666665,
+        "median_hit_delta_ms": 43.562020666656494
+      },
+      "visible": true,
+      "passed": false,
+      "compositor_misses_at_gap": 0,
+      "long_game_frames": 0,
+      "costliest_frame_ms": 3.92625,
+      "game_p99_ms": 0.794583,
+      "duplicate_vsync": 0,
+      "unrendered_duplicates": 0
+    },
+    "gaps": {
+      "Prediction Error, Buffer Stuffing / Prediction Error": 1
+    }
+  },
+  {
+    "group": "team",
+    "stage": "market",
+    "evidence": [
+      "PANEL 1280x720 gpu=true hz=60.000004",
+      "ROUTE MARKET song=1 foes=8",
+      "AUDIO bufferFrames=1152 capacity=8720",
+      "VSYNC n=2092 fps=59.601 missedDraw=2 over25=7 p99=16.67 worst=83.33 toDrawP99=0.83 toDrawMax=28.61",
+      "RESULT won=true mask=15 defeats=8 score=35845",
+      "SOUND elapsed=35.467 played=35.405 rate=0.99827 maxSkewMs=83.65 underruns=0 stalls=0 changed=0 marketSamples=99 bossSamples=36 effects=171",
+      "java.lang.AssertionError: vsync delivery"
+    ],
+    "assessment": {
+      "vsync": {
+        "frames": 2092,
+        "fps": 59.60095250280295,
+        "p99_ms": 16.666666,
+        "worst_ms": 83.33333,
+        "over_25_ms": 7
+      },
+      "display": {
+        "frames": 2090,
+        "fps": 59.51547096120657,
+        "p99_ms": 20.793543,
+        "worst_ms": 151.255584,
+        "over_25_ms": 10
+      },
+      "trace_errors": [],
+      "main_thread": {
+        "simulation": {
+          "median_ms": 0.040104,
+          "p99_ms": 0.396042,
+          "max_ms": 28.493709,
+          "over_budget": 1
+        },
+        "canvas": {
+          "median_ms": 0.2225415,
+          "p99_ms": 1.101708,
+          "max_ms": 2.0045,
+          "over_budget": 0
+        },
+        "cpu": {
+          "median_ms": 0.2607705,
+          "p99_ms": 0.938668,
+          "max_ms": 14.856417,
+          "over_budget": 0
+        },
+        "callback_delay": {
+          "median_ms": 1.691894,
+          "p99_ms": 7.228748,
+          "max_ms": 16.648089,
+          "over_budget": 0
+        },
+        "no_canvas": 2
+      },
+      "sound": {
+        "event_frames": 129,
+        "hit_frames": 17,
+        "median_event_ms": 48.81391633331299,
+        "max_event_ms": 78.920874,
+        "worst_clock_ms": 83.64725866666777,
+        "underruns": 0,
+        "p95_event_ms": 72.75420833331299,
+        "median_queue_ms": 2.4166666666666665,
+        "median_hit_delta_ms": 48.58112466668701
+      },
+      "visible": true,
+      "passed": false,
+      "compositor_misses_at_gap": 6,
+      "long_game_frames": 1,
+      "costliest_frame_ms": 28.86375,
+      "game_p99_ms": 1.267334,
+      "duplicate_vsync": 2,
+      "unrendered_duplicates": 2
+    },
+    "gaps": {
+      "SurfaceFlinger CPU Deadline Missed, Buffer Stuffing / SurfaceFlinger CPU Deadline Missed": 5,
+      "App Deadline Missed, Buffer Stuffing / None": 1,
+      "SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing / SurfaceFlinger CPU Deadline Missed": 1,
+      "None / None": 1,
+      "Prediction Error, Buffer Stuffing / Prediction Error": 1,
+      "Buffer Stuffing / None": 1
+    }
+  },
+  {
+    "group": "cold4",
+    "stage": "market",
+    "evidence": [
+      "PANEL 1280x720 gpu=true hz=60.000004",
+      "ROUTE MARKET song=1 foes=8",
+      "AUDIO bufferFrames=1152 capacity=8720",
+      "VSYNC n=2105 fps=59.971 missedDraw=0 over25=1 p99=16.67 worst=33.33 toDrawP99=0.68 toDrawMax=1.74",
+      "RESULT won=true mask=15 defeats=8 score=35845",
+      "SOUND elapsed=35.451 played=35.451 rate=1.00000 maxSkewMs=15.14 underruns=0 stalls=0 changed=0 marketSamples=99 bossSamples=35 effects=171",
+      "PASS callbacks (review actual display trace separately)"
+    ],
+    "assessment": {
+      "vsync": {
+        "frames": 2105,
+        "fps": 59.97149883591459,
+        "p99_ms": 16.666666,
+        "worst_ms": 33.333332,
+        "over_25_ms": 1
+      },
+      "display": {
+        "frames": 2105,
+        "fps": 59.97185339180523,
+        "p99_ms": 18.755,
+        "worst_ms": 31.425584,
+        "over_25_ms": 1
+      },
+      "trace_errors": [],
+      "main_thread": {
+        "simulation": {
+          "median_ms": 0.039458,
+          "p99_ms": 0.330625,
+          "max_ms": 0.758958,
+          "over_budget": 0
+        },
+        "canvas": {
+          "median_ms": 0.211708,
+          "p99_ms": 1.032375,
+          "max_ms": 1.936708,
+          "over_budget": 0
+        },
+        "cpu": {
+          "median_ms": 0.251125,
+          "p99_ms": 0.7795,
+          "max_ms": 1.190667,
+          "over_budget": 0
+        },
+        "callback_delay": {
+          "median_ms": 0.964005,
+          "p99_ms": 2.947685,
+          "max_ms": 7.375367,
+          "over_budget": 0
+        },
+        "no_canvas": 0
+      },
+      "sound": {
+        "event_frames": 130,
+        "hit_frames": 18,
+        "median_event_ms": 55.833958166664125,
+        "max_event_ms": 77.69583333333587,
+        "worst_clock_ms": 15.144498333333559,
+        "underruns": 0,
+        "p95_event_ms": 72.351542,
+        "median_queue_ms": 2.541666666666667,
+        "median_hit_delta_ms": 53.84570816666793
+      },
+      "visible": true,
+      "passed": true,
+      "compositor_misses_at_gap": 0,
+      "long_game_frames": 0,
+      "costliest_frame_ms": 2.016958,
+      "game_p99_ms": 1.113084,
+      "duplicate_vsync": 0,
+      "unrendered_duplicates": 0
+    },
+    "gaps": {
+      "Prediction Error, App Deadline Missed, Buffer Stuffing / Prediction Error": 1
+    }
+  },
+  {
+    "group": "final1",
+    "stage": "market",
+    "evidence": [
+      "PANEL 1280x720 gpu=true hz=60.000004",
+      "ROUTE MARKET song=1 foes=8",
+      "AUDIO bufferFrames=1152 capacity=8720",
+      "VSYNC n=2054 fps=59.825 missedDraw=0 over25=2 p99=16.67 worst=83.33 toDrawP99=0.38 toDrawMax=0.71",
+      "RESULT won=true mask=15 defeats=8 score=21990",
+      "SOUND elapsed=34.700 played=34.635 rate=0.99811 maxSkewMs=70.23 underruns=0 stalls=0 changed=0 marketSamples=92 bossSamples=41 effects=128",
+      "java.lang.AssertionError: vsync delivery"
+    ],
+    "assessment": {
+      "vsync": {
+        "frames": 2054,
+        "fps": 59.825160236619816,
+        "p99_ms": 16.666666,
+        "worst_ms": 83.33333,
+        "over_25_ms": 2
+      },
+      "display": {
+        "frames": 2054,
+        "fps": 59.822696626886945,
+        "p99_ms": 19.551334,
+        "worst_ms": 107.44525,
+        "over_25_ms": 2
+      },
+      "trace_errors": [],
+      "main_thread": {
+        "simulation": {
+          "median_ms": 0.031334,
+          "p99_ms": 0.195834,
+          "max_ms": 0.620625,
+          "over_budget": 0
+        },
+        "canvas": {
+          "median_ms": 0.165667,
+          "p99_ms": 0.616041,
+          "max_ms": 8.062958,
+          "over_budget": 0
+        },
+        "cpu": {
+          "median_ms": 0.1984375,
+          "p99_ms": 0.492583,
+          "max_ms": 8.004833,
+          "over_budget": 0
+        },
+        "callback_delay": {
+          "median_ms": 2.5669885,
+          "p99_ms": 5.642399,
+          "max_ms": 12.504356,
+          "over_budget": 0
+        },
+        "no_canvas": 0
+      },
+      "sound": {
+        "event_frames": 102,
+        "hit_frames": 32,
+        "median_event_ms": 39.333770333328246,
+        "max_event_ms": 64.46220866667176,
+        "worst_clock_ms": 70.22601533333363,
+        "underruns": 0,
+        "p95_event_ms": 57.125708,
+        "median_queue_ms": 2.458333333333333,
+        "median_hit_delta_ms": 36.00264566666412
+      },
+      "visible": true,
+      "passed": false,
+      "compositor_misses_at_gap": 2,
+      "long_game_frames": 0,
+      "costliest_frame_ms": 8.10325,
+      "game_p99_ms": 0.712291,
+      "duplicate_vsync": 0,
+      "unrendered_duplicates": 0
+    },
+    "gaps": {
+      "SurfaceFlinger CPU Deadline Missed, Buffer Stuffing / SurfaceFlinger CPU Deadline Missed": 1,
+      "SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing / SurfaceFlinger CPU Deadline Missed": 1
+    }
+  },
+  {
+    "group": "final4",
+    "stage": "market",
+    "evidence": [
+      "PANEL 1280x720 gpu=true hz=60.000004",
+      "ROUTE MARKET song=1 foes=8",
+      "AUDIO bufferFrames=1152 capacity=8720",
+      "VSYNC n=2104 fps=59.943 missedDraw=0 over25=2 p99=16.67 worst=33.33 toDrawP99=0.53 toDrawMax=1.78",
+      "RESULT won=true mask=15 defeats=8 score=35845",
+      "SOUND elapsed=35.468 played=35.473 rate=1.00016 maxSkewMs=14.21 underruns=0 stalls=0 changed=0 marketSamples=100 bossSamples=35 effects=171",
+      "PASS callbacks (review actual display trace separately)"
+    ],
+    "assessment": {
+      "vsync": {
+        "frames": 2104,
+        "fps": 59.942995271829076,
+        "p99_ms": 16.666666,
+        "worst_ms": 33.333332,
+        "over_25_ms": 2
+      },
+      "display": {
+        "frames": 2104,
+        "fps": 59.91456295800882,
+        "p99_ms": 19.146334,
+        "worst_ms": 36.977625,
+        "over_25_ms": 3
+      },
+      "trace_errors": [],
+      "main_thread": {
+        "simulation": {
+          "median_ms": 0.038146,
+          "p99_ms": 0.279583,
+          "max_ms": 0.744375,
+          "over_budget": 0
+        },
+        "canvas": {
+          "median_ms": 0.20162449999999998,
+          "p99_ms": 0.876333,
+          "max_ms": 1.288,
+          "over_budget": 0
+        },
+        "cpu": {
+          "median_ms": 0.2398545,
+          "p99_ms": 0.733708,
+          "max_ms": 1.306498,
+          "over_budget": 0
+        },
+        "callback_delay": {
+          "median_ms": 2.2923145,
+          "p99_ms": 4.982502,
+          "max_ms": 9.749378,
+          "over_budget": 0
+        },
+        "no_canvas": 0
+      },
+      "sound": {
+        "event_frames": 130,
+        "hit_frames": 18,
+        "median_event_ms": 44.471541833328246,
+        "max_event_ms": 72.1885,
+        "worst_clock_ms": 14.205696000000898,
+        "underruns": 0,
+        "p95_event_ms": 62.91695866665649,
+        "median_queue_ms": 2.4166666666666665,
+        "median_hit_delta_ms": 43.789062166671755
+      },
+      "visible": true,
+      "passed": false,
+      "compositor_misses_at_gap": 1,
+      "long_game_frames": 0,
+      "costliest_frame_ms": 1.622083,
+      "game_p99_ms": 1.006208,
+      "duplicate_vsync": 0,
+      "unrendered_duplicates": 0
+    },
+    "gaps": {
+      "Prediction Error, Buffer Stuffing / Prediction Error": 1,
+      "SurfaceFlinger CPU Deadline Missed, Buffer Stuffing / SurfaceFlinger CPU Deadline Missed": 1,
+      "Prediction Error, App Deadline Missed, Buffer Stuffing / Prediction Error": 1
+    }
+  },
+  {
+    "group": "repeat1",
+    "stage": "market",
+    "evidence": [
+      "PANEL 1280x720 gpu=true hz=60.000004",
+      "ROUTE MARKET song=1 foes=8",
+      "AUDIO bufferFrames=1152 capacity=8720",
+      "VSYNC n=2058 fps=59.942 missedDraw=0 over25=2 p99=16.67 worst=33.33 toDrawP99=0.71 toDrawMax=3.00",
+      "RESULT won=true mask=15 defeats=8 score=21990",
+      "SOUND elapsed=34.683 played=34.680 rate=0.99991 maxSkewMs=23.14 underruns=0 stalls=0 changed=0 marketSamples=91 bossSamples=40 effects=128",
+      "PASS callbacks (review actual display trace separately)"
+    ],
+    "assessment": {
+      "vsync": {
+        "frames": 2058,
+        "fps": 59.941721678873336,
+        "p99_ms": 16.666666,
+        "worst_ms": 33.333332,
+        "over_25_ms": 2
+      },
+      "display": {
+        "frames": 2058,
+        "fps": 59.94277451042989,
+        "p99_ms": 18.936834,
+        "worst_ms": 36.261458,
+        "over_25_ms": 2
+      },
+      "trace_errors": [],
+      "main_thread": {
+        "simulation": {
+          "median_ms": 0.0408545,
+          "p99_ms": 0.44225,
+          "max_ms": 2.912125,
+          "over_budget": 0
+        },
+        "canvas": {
+          "median_ms": 0.1954795,
+          "p99_ms": 0.867709,
+          "max_ms": 1.278792,
+          "over_budget": 0
+        },
+        "cpu": {
+          "median_ms": 0.2363545,
+          "p99_ms": 0.667876,
+          "max_ms": 1.124042,
+          "over_budget": 0
+        },
+        "callback_delay": {
+          "median_ms": 1.0256625,
+          "p99_ms": 3.695002,
+          "max_ms": 8.306513,
+          "over_budget": 0
+        },
+        "no_canvas": 0
+      },
+      "sound": {
+        "event_frames": 102,
+        "hit_frames": 32,
+        "median_event_ms": 55.247291666656494,
+        "max_event_ms": 81.12975033334351,
+        "worst_clock_ms": 23.135336666667172,
+        "underruns": 0,
+        "p95_event_ms": 76.589959,
+        "median_queue_ms": 2.5833333333333335,
+        "median_hit_delta_ms": 57.025853833343504
+      },
+      "visible": true,
+      "passed": false,
+      "compositor_misses_at_gap": 1,
+      "long_game_frames": 0,
+      "costliest_frame_ms": 3.426167,
+      "game_p99_ms": 1.028499,
+      "duplicate_vsync": 0,
+      "unrendered_duplicates": 0
+    },
+    "gaps": {
+      "SurfaceFlinger CPU Deadline Missed, Buffer Stuffing / SurfaceFlinger CPU Deadline Missed": 1,
+      "App Deadline Missed, Buffer Stuffing / None": 1
+    }
+  }
+]

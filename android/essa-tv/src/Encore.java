@@ -71,9 +71,20 @@ final class Encore {
         float x=f.crateX,y=f.crateY;
         src.set(272*i,100,Math.min(1086,272*(i+1)),316);
         float offset=BOX_CENTER[i]/2f;
-        dst.set(x+(src.left-offset)*.49f,y-200*.49f,x+(src.right-offset)*.49f,y+16*.49f);
+        float scale=f.street==null?.49f:.39f;
+        dst.set(x+(src.left-offset)*scale,y-200*scale,x+(src.right-offset)*scale,y+16*scale);
         paint.setAlpha(Math.min(255,(63-f.crateAge)*9));
+        int base=c.save();
+        if(f.street!=null){
+            StreetArt.baseline(c,x,f.street.pitch(x,y)*.12f);
+            if(f.crateHits<2){
+                paint.setColor(0x6b160e22);
+                c.drawOval(x-33,y-4,x+33,y+4,paint);
+                paint.setColor(Color.WHITE);
+            }
+        }
         c.drawBitmap(crate,src,dst,paint);
+        c.restoreToCount(base);
     }
     private void draw(Canvas c,Hero h,float x,float feet,float height,int dir,int opacity,int frame,boolean pulse){
         int i=h.ordinal(),sample=2;
@@ -94,7 +105,7 @@ final class Encore {
     boolean combat(Canvas c,Fight f,int alpha){
         if(f.hero==Hero.SULAIMAN)return false;
         float size=211*f.hero.scale;
-        if(f.action==Fight.FREE&&!f.moving){
+        if(f.action==Fight.FREE&&!f.walkingPose()){
             ready(c,f.hero,f.x,f.y,size,f.clock,f.face,alpha);return true;
         }
         if(f.action==Fight.PUNCH||f.action==Fight.KICK){

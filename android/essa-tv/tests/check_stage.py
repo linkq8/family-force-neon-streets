@@ -139,3 +139,57 @@ for line in (root/'Fleet/SHA256SUMS.txt').read_text().splitlines():
                     assert digest=="1e107214501dc4ddbfc5ccedd83361a08d2697e9c4a35e0e00b8e8493acf3254"
                     print("PASS native sheet matches reviewed SHA, full alpha bounds",a.getbbox())
 print('PASS nine-stage campaign, fleet and soundtrack hashes.')
+
+# Verify the exact runtime subset, including the frame index used by EnemyCast.
+poses={'fall','guard','hit','wind'}
+districts={'HARBOR','PALACE','RELAY','TRANSIT'}
+action={d.lower()+'-'+pose+'.png' for d in districts for pose in poses}
+fleet={'sea04','gust02','fort03','surf02','air02','twin19','twin20'}
+assert {p.name for p in (assets/'Action').iterdir()}==action|{'windows.txt'}
+assert {p.stem for p in (assets/'Fleet').iterdir()}==fleet|{'gem21','breakwater-v3','lagoon-v2','vector-v6','aurora-v3'}
+for line in (root/'Action/SHA256SUMS.txt').read_text().splitlines():
+    digest,name=line.split()
+    assert sha(assets/'Action'/name)==sha(root/'Action'/name)==digest,name
+for p in [assets/'Action'/f for f in action]+[assets/'Fleet'/(f+'.png') for f in fleet]:
+    with Image.open(p) as im:
+        assert im.mode=='RGBA' and im.size==(2172,724),p
+        alpha=im.getchannel('A')
+        assert alpha.getextrema()==(0,255),p
+        l,t,r,b=alpha.getbbox()
+        assert min(l,t,im.width-r,im.height-b)>=37,p
+seen=set()
+for row in (assets/'Action/windows.txt').read_text().splitlines():
+    district,pose,page,*coords=row.split()
+    assert page=='Action/'+district.lower()+'-'+pose+'.png' and len(coords)==12
+    assert (district,pose) not in seen
+    seen.add((district,pose))
+    for l,t,r,b in zip(*[iter(map(int,coords))]*4):
+        assert 0<=l<r<=2172 and 0<=t<b<=724,page
+assert seen=={(d,p) for d in districts for p in poses}
+print('PASS 16 combat sheets, 48 windows and 7 fleet pages with strict RGBA margins')
+
+market=assets/'Bazaar'
+pages={'arms01':12,'street01':6,'block05':8,'crowd02':6}
+expected={p+'.png' for p in pages}|{'sprites.txt'}|{'fx%d.wav'%i for i in range(1,9)}
+hashes={name:digest for digest,name in (row.split() for row in (root/'Bazaar/SHA256SUMS.txt').read_text().splitlines())}
+assert set(hashes)==expected=={p.name for p in market.iterdir()}
+for name,digest in hashes.items():
+    assert sha(market/name)==sha(root/'Bazaar'/name)==digest,name
+windows=(market/'sprites.txt').read_text().splitlines()
+assert [w.split()[0] for w in windows]==[p for p,count in pages.items() for _ in range(count)]
+for line in windows:
+    p,*coords=line.split()
+    l,t,r,b=map(int,coords)
+    assert 0<=l<r<=2172 and 0<=t<b<=724,line
+for p in pages:
+    with Image.open(market/(p+'.png')) as img:
+        assert img.mode=='RGBA' and img.size==(2172,724)
+        alpha=img.getchannel('A')
+        assert alpha.getextrema()==(0,255)
+        l,t,r,b=alpha.getbbox()
+        assert min(l,t,2172-r,724-b)>=37,p
+for i in range(1,9):
+    with wave.open(str(market/f'fx{i}.wav')) as cue:
+        assert (cue.getnchannels(),cue.getsampwidth(),cue.getframerate())==(1,2,32000)
+        assert cue.getnframes()>0
+print('PASS market 4 original RGBA sheets, 32 windows and 8 signed-off effects')

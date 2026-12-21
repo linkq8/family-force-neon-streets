@@ -175,8 +175,31 @@ final class TouchProbe {
         check(a.screen==HOME,"exit transit");
         System.out.println("PASS "+name+" selection, driving, jump, fire, cancel, pause, retry, victory, exit");
     }
+    void street(String profile,int w,int h)throws Exception{
+        a.layout(0,0,w,h);
+        menu(190,375);menu(120,250);menu(1160,675);
+        menu(240,PICK_TOP+28);
+        int mode=a.marketLevel;
+        for(int i=1;i<=4;i++){menu(820,299);check(a.marketLevel==(mode+i)%4,"cycle difficulty");}
+        menu(160,676);menu(640,650);
+        Fight f=a.f;check(a.screen==GAME&&f.street!=null,"market selected");
+        float x=pad.centerX(Fight.BLOCK),y=pad.centerY(Fight.BLOCK);
+        float px=pad.centerX(Fight.PUNCH),py=pad.centerY(Fight.PUNCH);
+        send(ACTION_DOWN,3,x,y);
+        for(int t=0;t<19;t++)a.tick();
+        Bazaar.Part pipe=f.street.hand[0];
+        check(pipe!=null&&pipe.id==Bazaar.PIPE,"hold guard to pick up");
+        capture("street-"+profile);
+        send(ACTION_POINTER_DOWN|(1<<ACTION_POINTER_INDEX_SHIFT),3,x,y,6,px,py);a.tick();
+        check(pipe.airborne&&f.street.hand[0]==null,"throw via second finger");
+        send(ACTION_CANCEL,3,x,y,6,px,py);a.tick();check(!f.guard,"guard cancel");
+        key(TouchPad.PAUSE_BUTTON);menu(620,510);check(a.screen==HOME,"exit market");
+        System.out.println("PASS "+profile+" difficulty via scene + guard pickup + punch throw + release");
+    }
     static void run(EssaActivity.Arena arena)throws Exception{
         TouchProbe p=new TouchProbe(arena);
+        p.street("cover",2376,968);
+        p.street("inner",2160,1856);
         p.exercise("cover",2376,968,0);
         p.exercise("inner",2160,1856,1);
         p.exercise("compact",1280,720,0);

@@ -59,6 +59,10 @@ final class MarketProbe {
             if(foe==null)continue;
             pad.x=Math.abs(foe.x-h.x)>122?Math.signum(foe.x-h.x):0;
             pad.y=Math.abs(foe.y-h.y)>28?Math.signum(foe.y-h.y):0;
+            if(leader.street!=null)for(Bazaar.Part p:leader.street.things)
+                if(p.id==Bazaar.BAR&&p.hp>0&&Math.abs(h.x-p.x)<76&&Math.abs(h.y-p.y)<31&&(p.x-h.x)*pad.x>0){
+                    pad.key(h,KEYCODE_BUTTON_Y,true);pad.key(h,KEYCODE_BUTTON_Y,false);break;
+                }
             if(pad.x==0&&pad.y==0){
                 int key=leader.players>1&&h.linkReady()?KEYCODE_BUTTON_R2:h.power==100?KEYCODE_BUTTON_R1:
                     leader.players>1?KEYCODE_BUTTON_L2:h.chain%3==2?KEYCODE_BUTTON_Y:KEYCODE_BUTTON_X;

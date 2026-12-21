@@ -85,3 +85,14 @@ for pair in stage_ocean:Ocean-Rush stage_sky:Sky-Strike;do
     ffmpeg -v error -nostdin -y -i "Fleet/${pair#*:}.mp3" -ar 48000 -ac 2 -f s16le "$out/assets/${pair%:*}.pcm"
 done
 cp Fleet/storm20.png "$out/assets/stage_relay.png"
+
+# Reviewed combat windows and original fleet pages. Never package preview candidates.
+(cd Action && shasum -a 256 -c SHA256SUMS.txt)
+mkdir -p "$out/assets/Action"
+cp Action/{harbor,palace,relay,transit}-{fall,guard,hit,wind}.png Action/windows.txt "$out/assets/Action/"
+cp Fleet/{sea04,gust02,fort03,surf02,air02,twin19,twin20}.png "$out/assets/Fleet/"
+
+# Only the reviewed market pages, their windows and the eight approved cues.
+(cd Bazaar && shasum -a 256 -c SHA256SUMS.txt)
+mkdir -p "$out/assets/Bazaar"
+cp Bazaar/{arms01,street01,block05,crowd02}.png Bazaar/sprites.txt Bazaar/fx{1..8}.wav "$out/assets/Bazaar/"

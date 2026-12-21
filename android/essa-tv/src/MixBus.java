@@ -11,21 +11,28 @@ final class MixBus {
     static final class OutputWindow {
         static final int TARGET=5*FRAMES/2;
         private int stable;
+        private int goal=TARGET;
+        void configure(int accepted){
+            // A route can clamp to a larger minimum. Do not keep asking
+            // AudioFlinger to shrink a buffer it cannot shrink.
+            goal=accepted>0?accepted:TARGET;
+        }
         int adjust(int size,int capacity,boolean starved){
             if(starved){
+                goal=Math.max(goal,TARGET);
                 stable=0;
                 return Math.min(capacity,size+FRAMES);
             }
-            if(size<=TARGET||++stable<10)return size;
+            if(size<=goal||++stable<10)return size;
             stable=0;
-            return Math.max(TARGET,size-FRAMES/2);
+            return Math.max(goal,size-FRAMES/2);
         }
     }
     static final String[] SONGS={"menu","stage_market","stage_transit","stage_harbor","stage_palace","boss","stage_sundae","boss_sundae","stage_gulf","boss_gulf","win","loss","stage_ocean","stage_sky"};
     final ShortBuffer[] songs=new ShortBuffer[SONGS.length];
     final short[][] clips;
     private static final class Voice {
-        int id,age;
+        int id,age,priority;
         float position,step,left,right;
     }
     private final Voice[] voices=new Voice[8];
@@ -67,15 +74,22 @@ final class MixBus {
         target=current=-1;gain=0;level=1;speech.step=0;quiet=callGap=0;
         for(Voice v:voices)v.step=0;
     }
-    synchronized void trigger(int id,float left,float right,float pitch){
-        cueFrame=mixedFrames;
+    void trigger(int id,float left,float right,float pitch){
+        trigger(id,left,right,pitch,1);
+    }
+    // Gunfire cannot evict a warning, a confirmed impact or a boss cue.
+    // Reject before advancing the sample/serial clock for a dropped cue.
+    synchronized boolean trigger(int id,float left,float right,float pitch,int priority){
         Voice v=voices[0];
         for(Voice q:voices){
             if(q.step==0){v=q;break;}
-            if(q.age<v.age)v=q;
+            if(q.priority<v.priority||q.priority==v.priority&&q.age<v.age)v=q;
         }
+        if(v.step>0&&v.priority>priority)return false;
+        v.priority=priority;
+        cueFrame=mixedFrames;
         v.age=++serial;v.position=0;v.step=pitch*32000f/HZ;
-        v.id=id;v.left=left;v.right=right;
+        v.id=id;v.left=left;v.right=right;return true;
     }
     private void limit(short[] output){
         // Look ahead within the current block. Both channels share one

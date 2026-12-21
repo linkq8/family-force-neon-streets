@@ -77,10 +77,9 @@ final class Sundae {
         int range=kind==FROST?650:kind==SHOCK?231:kind==RUSH?305:kind==REACH?248:kind==CHILL?157:305;
         float dx=target.x-e.x,d=Math.abs(dx),dy=target.y-e.y;
         e.face=dx>=0?1:-1;
-        boolean occupied=false;
+        boolean occupied=!f.canCommit(e);
         float steer=0;
         for(Enemy other:f.foes)if(other!=e&&other.hp>0){
-            if(other.state==WINDUP||other.state==STRIKE)occupied=true;
             if(Math.abs(other.x-e.x)<111&&Math.abs(other.y-e.y)<40)steer+=other.y<e.y?1:-1;
         }
         if(!occupied&&e.wait==0&&f.rest==0&&d<range&&Math.abs(dy)<(kind==SHOCK?80:32)){
@@ -89,6 +88,7 @@ final class Sundae {
             e.duet=!e.split&&phase>=2&&(kind==FIST||kind==FROST);
             e.armored=e.boss&&e.broken==0;
             e.wind=e.boss?50-(phase==3?13:phase==2?5:0)+(kind==SHOCK?9:0):kind==RUSH?38:kind==REACH?44:42;
+            e.wind=f.warningTicks(e.wind);
             return;
         }
         float speed=SPEED[e.type]*(phase==3?1.48f:1);

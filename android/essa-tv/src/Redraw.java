@@ -18,9 +18,10 @@ final class Redraw {
         }
     }
     private final Pose[] essa=new Pose[StrikeMotion.COUNT];
-    private final Bitmap[] strides=new Bitmap[4];
-    private static final int COLS=16,ROWS=24;
-    private final float[] joints=new float[2*(COLS+1)*(ROWS+1)];
+    private final Bitmap[] strides=new Bitmap[5];
+    private final Pose heelLoad;
+    private final Footwork walk=new Footwork();
+    private final RobotRig[] guard=new RobotRig[3];
     private final Pose[][] foes=new Pose[3][12];
     // Source pixels in the sampled guard pages, independent of the old actor assets.
     private final Rect[] heads={new Rect(110,89,206,185),new Rect(80,67,189,176),new Rect(93,62,179,148)};
@@ -49,11 +50,12 @@ final class Redraw {
         row(essa,8,load(files,"Essa-combo-v1",2),570,500,1100,1560,229,668,765,668,1330,668,1808,589);
         Bitmap near=load(files,"Essa-walk-a-v1",2),far=load(files,"Essa-walk-b-v1",2);
         essa[12]=new Pose(near,0,556,310,653,581);
+        heelLoad=new Pose(near,556,1108,836,653,581);
         essa[13]=new Pose(near,1110,1580,1314,653,581);
         essa[14]=new Pose(far,548,1160,843,671,615);
         essa[15]=new Pose(far,1640,2172,1876,671,615);
-        for(int n=0;n<4;n++){
-            Pose pose=essa[12+n];
+        for(int n=0;n<strides.length;n++){
+            Pose pose=n==4?heelLoad:essa[12+n];
             Rect r=pose.window;
             strides[n]=Bitmap.createBitmap(pose.page,r.left,r.top,r.width(),r.height());
             strides[n].prepareToDraw();
@@ -83,6 +85,9 @@ final class Redraw {
             247,544,752,544,1346,547,1850,548);
         row(foes[2],8,load(files,"Likeness/MarketEnforcer-Impact-v1",2),396,498,1060,1530,
             259,549,722,549,1320,549,1820,553);
+        guard[0]=new RobotRig(12,foes[0][0].page,new Rect(68,80,218,269));
+        guard[1]=new RobotRig(13,foes[1][0].page,new Rect(52,71,216,285));
+        guard[2]=new RobotRig(14,foes[2][0].page,new Rect(49,66,218,284));
     }
     void portrait(Canvas c,int type,RectF bounds){
         ink.setAlpha(255);
@@ -100,36 +105,15 @@ final class Redraw {
     // The weight-bearing boot travels back at ground speed. During passing,
     // lower the free knee and boot independently of the support leg and head.
     private void stride(Canvas c,Fight f,int alpha){
-        int key=MarketMotion.heroStep(Hero.ESSA,f.walk,f.face),index=key-12;
-        Pose pose=essa[key];
+        int image=Footwork.index(f.hero,f.face,f.walk);
+        Pose pose=image==4?heelLoad:essa[12+image];
         float scale=211f/pose.height;
-        float time=f.walk-index*.25f;
-        if(time>.5f)time-=1;
-        boolean passing=(index&1)!=0;
-        float rise=.4f*MarketMotion.lift(f.walk);
-        float torso=1.9f*MarketMotion.sway(f.walk);
-        int at=0;
-        for(int j=0;j<=ROWS;j++){
-            float y=(724f*j/ROWS-pose.feet)*scale;
-            float lower=Fight.clamp((y+104)/98,0,1);
-            float weight=lower*lower*(3-2*lower);
-            for(int i=0;i<=COLS;i++){
-                float x=(pose.dx+2f*pose.window.width()*i/COLS)*scale;
-                float swing=passing?Fight.clamp((x-4)/19,0,1):0;
-                float side=Fight.clamp(x/21,-1,1);
-                // At the broad far contact the heel is 15 px farther out
-                // than on the opposite source. Close the stride from the hip.
-                float travel=Fight.clamp(time*168,-13,13);
-                float advance=passing?weight*(travel*(swing*1.15f-1)-swing*3):
-                    -weight*(travel*.62f+side*((index==2?13:1)+Math.abs(travel)*.36f));
-                float drop=swing*Fight.clamp((y+107)/54,0,1)*(index==1?13:16);
-                joints[at++]=x+advance+torso*(1-weight);
-                joints[at++]=y+drop-rise*(1-weight);
-            }
-        }
+        walk.settle=f.settleAmount();
+        walk.evaluate(f.hero,f.face,f.walk,image,pose.dx*scale,-pose.feet*scale,
+            2f*pose.window.width()*scale,724*scale);
         c.save();c.translate(f.x,f.y-f.z);c.scale(f.face,1);
         ink.setAlpha(alpha);
-        c.drawBitmapMesh(strides[index],COLS,ROWS,joints,0,null,0,ink);
+        c.drawBitmapMesh(strides[image],Footwork.COLS,Footwork.ROWS,walk.vertices,0,null,0,ink);
         c.restore();
     }
     void fighter(Canvas c,Fight f,int alpha){
@@ -137,7 +121,7 @@ final class Redraw {
         float x=f.x,y=f.y-f.z,h=211;
         switch(f.action){
             case Fight.FREE:
-                if(f.moving){
+                if(f.walkingPose()){
                     stride(c,f,alpha);return;
                 }
                 else h+=1.35f*(float)Math.sin(f.clock*.092);
@@ -161,9 +145,7 @@ final class Redraw {
         int key=MarketMotion.enemyKey(e),t=e.age;
         switch(e.state){
             case Fight.READY:
-                if(e.moving)y-=MarketMotion.lift(e.walk)*(e.boss?.7f:1f);
-                else h+=1.8f*(float)Math.sin(clock*.09+e.type);
-                break;
+                guard[e.type].draw(c,e,clock,h,opacity,0);return;
             case Fight.WINDUP:
             case Fight.STRIKE:
                 x-=e.face*(e.armored?13:6)*MarketMotion.brace(e);

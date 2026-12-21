@@ -1,0 +1,76 @@
+TRANSFER 0 award=0 seat=0
+captured chain-0
+TOUR 1P MARKET won=true kills=8 grade=S score=19730
+TRANSFER 1 award=1 seat=0
+captured bridge-1
+captured chain-1
+TOUR 1P SUNDAE won=true kills=26 grade=S score=57930
+TRANSFER 2 award=0 seat=0
+captured bridge-2
+captured chain-2
+TOUR 1P GULF won=true kills=62 grade=S score=35152
+TRANSFER 3 award=1 seat=0
+captured bridge-3
+captured chain-3
+TOUR 1P TRANSIT won=true kills=6 grade=S score=16510
+TRANSFER 4 award=0 seat=0
+captured bridge-4
+captured chain-4
+TOUR 1P HARBOR won=true kills=6 grade=S score=17500
+TRANSFER 5 award=2 seat=0
+captured bridge-5
+captured chain-5
+TOUR 1P OCEAN won=true kills=49 grade=S score=29722
+TRANSFER 6 award=0 seat=0
+captured bridge-6
+captured chain-6
+TOUR 1P RELAY won=true kills=6 grade=S score=16710
+TRANSFER 7 award=1 seat=0
+captured bridge-7
+captured chain-7
+TOUR 1P PALACE won=true kills=6 grade=S score=18450
+captured rank-1-7
+TRANSFER 8 award=2 seat=0
+captured bridge-8
+captured chain-8
+TOUR 1P SKY won=true kills=60 grade=S score=29887
+captured rank-1-8
+captured expert-1
+captured select-1
+PASS unlock, personal stage records and separate expert progression
+PASS 9 stages, eight bridges and saved routes 1P
+PASS renderer
+TRANSFER 0 award=0 seat=0
+captured team-0
+TOUR 4P MARKET won=true kills=8 grade=S score=34520
+TRANSFER 1 award=1 seat=0
+captured team-1
+TOUR 4P SUNDAE won=true kills=44 grade=S score=122970
+TRANSFER 2 award=2 seat=3
+captured team-2
+TOUR 4P GULF won=true kills=109 grade=S score=60174
+TRANSFER 3 award=1 seat=0
+captured team-3
+TOUR 4P TRANSIT won=true kills=6 grade=S score=26610
+TRANSFER 4 award=0 seat=0
+captured team-4
+TOUR 4P HARBOR won=true kills=6 grade=S score=29120
+TRANSFER 5 award=2 seat=1
+captured team-5
+TOUR 4P OCEAN won=true kills=93 grade=S score=50482
+TRANSFER 6 award=0 seat=0
+captured team-6
+TOUR 4P RELAY won=true kills=6 grade=S score=27740
+TRANSFER 7 award=1 seat=0
+captured team-7
+TOUR 4P PALACE won=true kills=6 grade=S score=28660
+captured rank-4-7
+TRANSFER 8 award=2 seat=1
+captured team-8
+TOUR 4P SKY won=true kills=110 grade=A score=53319
+captured rank-4-8
+captured expert-4
+captured select-4
+PASS unlock, personal stage records and separate expert progression
+PASS 9 stages, eight bridges and saved routes 4P
+PASS renderer

@@ -54,6 +54,7 @@ final class DisplayArt {
 
     void load(District district){
         still=null;
+        seatLabels=null;
         art.select(district,f.hero);
         for(int i=0;i<a.crew.size;i++){
             Hero h=a.crew.picks[i];art.warm(h);
@@ -137,13 +138,13 @@ final class DisplayArt {
         }
     }
     void draw(Canvas canvas){
-        boolean frozen=(a.screen==INTRO&&(f.enhanced()||f.gulf!=null))
+        boolean frozen=(a.screen==INTRO&&(f.enhanced()||f.gulf!=null||f.district==District.RELAY))
                 ||(a.screen==GAME&&a.reveal>0);
         if(frozen&&android.os.Build.VERSION.SDK_INT>=29&&canvas.isHardwareAccelerated()){
             if(still==null||still.screen!=a.screen||still.touch!=a.touch.visible)still=new StillFrame();
             c=canvas;
             still.paint(canvas);
-            if(a.screen==INTRO)intro();else challenge();
+            if(a.screen==INTRO){if(f.district==District.RELAY)relayEntry();else if(f.street!=null)marketEntry();intro();}else challenge();
         }else{
             still=null;
             drawWorld(canvas,false);
@@ -151,8 +152,78 @@ final class DisplayArt {
         if(a.screen==GAME)reward();
         if(a.crt){scan.setColor(0x1b030921);scan.setStrokeWidth(1);canvas.drawLines(LINES,scan);}
     }
+    // Stage the briefing in the existing 96 ticks. The crew and sentries
+    // arrive in separate beats so the GPU needn't upload all their textures
+    // on the first playable frame. No stepping the fight during the card.
+    // Show the actual street through the darkened briefing. Bring the
+    // static props, portraits and actors in on separate texture uploads.
+    // No extra clock steps, blocking texture reads or delay to skip.
+    private void marketEntry(){
+        int t=a.screenAge;
+        if(t>=6&&c.isHardwareAccelerated())prepareSeats();
+        if(t>=12){
+            art.bazaar.scene(c,f.street,false,true);
+            art.bazaar.fenceThrough(c,f.street,Float.MAX_VALUE,false);
+        }
+        if(t>=21)pickups();
+        if(t>=26&&f.showCrate())art.encore.crate(c,f);
+        for(int i=0;i<f.players;i++){
+            int at=32+9*i;
+            if(t<at)break;
+            Fight h=f.team[i];
+            float progress=a.shake?MarketMotion.ease((t-at)/16f):1;
+            art.shadow(c,h.x,h.y,85*h.hero.scale*progress);
+            art.afterimage(c,h,(int)(255*progress));
+        }
+        if(t>=74)for(Fight.Enemy e:f.foes)if(e.visible())drawRival(e);
+        shadeBriefing();
+    }
+    private void relayEntry(){
+        int t=a.screenAge;
+        if(t>=72){
+            scene();
+            if(t>=80){
+                c.save();
+                if(a.shake)c.translate(0,-186*(1-MarketMotion.ease((t-80)/14f)));
+                hud();c.restore();
+            }
+            return;
+        }
+        if(t>=9&&c.isHardwareAccelerated())prepareSeats();
+        if(t>=6&&a.shake)weather();
+        if(t>=12)pickups();
+        if(t>=18&&a.shake)environment();
+        int n=0;
+        for(int i=0;i<f.players;i++){
+            Fight h=f.team[i];int at=23+6*i;
+            if(t<at)break;
+            int j=n++;
+            while(j>0&&order[j-1].y>h.y){order[j]=order[j-1];j--;}
+            order[j]=h;
+        }
+        for(int i=0;i<n;i++){
+            Fight h=order[i];
+            int seat=0;while(f.team[seat]!=h)seat++;
+            float u=a.shake?MarketMotion.ease((t-23-6*seat)/18f):1;
+            c.save();c.translate(-52*(1-u),0);
+            art.shadow(c,h.x,h.y,85*h.hero.scale*u);
+            if(u>0)art.afterimage(c,h,(int)(255*u));
+            c.restore();
+        }
+        int at=48;
+        for(Fight.Enemy e:f.foes)if(e.visible()){
+            if(t>=at){
+                float u=a.shake?MarketMotion.ease((t-at)/12f):1;
+                c.save();c.translate(48*(1-u),0);
+                art.shadow(c,e.x,e.y,84*u);
+                drawRival(e);c.restore();
+            }
+            at+=5;
+        }
+    }
     private void drawWorld(Canvas canvas,boolean backdropOnly){
         c=canvas;
+        art.railCharge=f.district==District.RELAY&&!f.travel?MarketMotion.pulse(f.discharge(),124,148,160):0;
         art.fabric(a.shake&&!a.pacing.lighter&&f.players<=2);
         int world=c.save();
         if(a.screen==GAME&&a.shake&&f.breakup.age>0&&f.breakup.age<110){
@@ -167,6 +238,23 @@ final class DisplayArt {
         if(a.screen==HOME){home();c.restoreToCount(world);return;}
         if(a.screen==ROSTER){roster();c.restoreToCount(world);return;}
         boolean arena=a.screen==GAME||a.screen==INTRO||a.screen==PAUSE||a.screen==RESULT;
+        if(a.screen==INTRO&&f.street!=null){
+            dest.set(-16-f.scroll,-8,2192-f.scroll,728);
+            c.drawBitmap(art.street,null,dest,art.paint);
+            c.restoreToCount(world);
+            if(!backdropOnly){marketEntry();intro();}
+            return;
+        }
+        if(a.screen==INTRO&&f.district==District.RELAY){
+            // The storm briefing opens on the actual location. Keep the busy
+            // combat overlays for the playfield.
+            dest.set(-16-f.scroll,-8,2192-f.scroll,728);
+            c.drawBitmap(art.street,null,dest,art.paint);
+            c.restoreToCount(world);
+            gradient(top);gradient(bottom);
+            if(!backdropOnly){relayEntry();intro();}
+            return;
+        }
         if(a.screen==INTRO&&f.sundae()){
             // The palace briefing is a still location and a moving cast pose.
             // Avoid first-frame joint masks, floor reflections and shadows of
@@ -221,6 +309,7 @@ final class DisplayArt {
         c.restoreToCount(world);
     }
     private void home(){
+        art.bazaar.prime(c);
         dest.set(0,0,1280,720);
         if(a.shake){
             float drift=(float)Math.sin(a.animation*.009);
@@ -296,7 +385,7 @@ final class DisplayArt {
     private void select(){
         gradient(shade);gradient(bottom);
         teamStrip(1164,62,62);
-        text((a.trainingMode?"TRAINING   /   ":a.expert?"EXPERT   /   ":"ARCADE   /   ")+f.hero.name(),94,90,24,f.hero.color);
+        text((a.trainingMode?"TRAINING   /   ":a.choice==0?Bazaar.LEVEL[a.marketLevel]+"   /   ":a.expert?"EXPERT   /   ":"ARCADE   /   ")+f.hero.name(),94,90,24,f.hero.color);
         boolean resume=!a.trainingMode&&!a.prefs.getString(a.slot(a.choice),"").isEmpty();
         text(a.trainingMode?"CHOOSE DRILL":resume?"RESUME STAGE":"CHOOSE STAGE",91,154,52,IVORY);
         menu(82,PICK_TOP,475,a.pitch());
@@ -309,8 +398,7 @@ final class DisplayArt {
             float drift=33*(float)Math.sin(a.animation*.014);
             dest.set(573+drift,165,1223+drift,381);
         }
-        c.drawBitmap(art.previews[district.ordinal()],null,dest,art.paint);c.restore();
-        if(district==District.RELAY)rect(613,178,570,190,0x22101440);
+        c.drawBitmap(art.preview(district),null,dest,art.paint);c.restore();
         rect(613,368,570,4,RED);
         text(free?"PRACTICE ROOM":district.mini,642,417,24,MINT);
         text(free?"TRAIN WITHOUT DAMAGE":a.trainingMode?"BOSS TRAINING":"BOSS",642,462,20,GREY);
@@ -329,7 +417,7 @@ final class DisplayArt {
         }else if(district==District.MARKET){
             dest.set(1056,384,1164,492);
             art.marketBadge(c,2,dest);
-            text("4 ENCOUNTERS    /    8 FOES",619,592,22,IVORY);
+            text((a.touch.visible?"TAP SCENE   /   ":"◀   ")+Bazaar.LEVEL[a.marketLevel]+(a.touch.visible?"":"   ▶     DIFFICULTY"),619,592,22,GOLD);
             route(956,584,70);
         }else if(district==District.SUNDAE){
             text("7 ENCOUNTERS    /    3 AREAS",619,592,22,IVORY);
@@ -432,6 +520,9 @@ final class DisplayArt {
             p.setColor(Color.argb((22-t)*5,170,213,255));
             canvas.drawOval(x-rx,y-rx*.18f,x+rx,y+rx*.18f,p);
         }
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x7765e2ff);canvas.drawOval(620,131,676,141,p);
+        p.setColor(0x323cdeff);canvas.drawOval(702,135,886,153,p);
         b.prepareToDraw();return b;
     }
     private void stroke(int x,int y,int w,int h,float cx,float cy){
@@ -443,10 +534,11 @@ final class DisplayArt {
     private static final String[] NEXT={"NEXT    /    CROSSROADS","NEXT    /    NIGHT BAZAAR","NEXT    /    MARKET ENFORCER"};
     // Two depths of rain and short ripples. Anchor the puddles to the street.
     private void weather(){
+        boolean crowded=f.street!=null||f.district==District.RELAY&&(f.players>=3||f.discharge()>=135);
         for(int layer=0;layer<2;layer++){
             int n=0,clock=(f.clock%630)*(7+layer*5);
             float origin=2900-f.scroll*(.7f+layer*.58f);
-            for(int i=layer;i<(a.pacing.lighter?28:78);i+=2){
+            for(int i=layer;i<(a.pacing.lighter?28:crowded?54:78);i+=2){
                 int t=(clock+i*53)%630;
                 float x=(i*367+origin)%1390-t*.105f;
                 drops[n++]=x;drops[n++]=12+t;
@@ -457,7 +549,7 @@ final class DisplayArt {
             c.drawLines(drops,0,n,pen);
         }
         if(a.pacing.busy)return;
-        for(int i=0;i<(a.pacing.lighter?4:28);i++){
+        for(int i=0;i<(a.pacing.lighter?4:crowded?14:28);i++){
             int t=(f.clock+i*17)%51;
             if(t>=22)continue;
             float x=(i*283+2330-f.scroll)%1360-36, y=467+i*61%225;
@@ -468,7 +560,7 @@ final class DisplayArt {
     private void streetLights(){
         if(f.foes[0].boss)c.drawColor(f.phaseTwo?0x36b01b36:0x22161961);
         // Anchors measured on a 1080 x 360 reduction of the market panorama.
-        boolean lite=a.pacing.lighter;
+        boolean lite=a.pacing.lighter||f.street!=null&&f.players>=3;
         for(int i=0;i<LIGHT_X.length;i++){
             float x=LIGHT_X[i]*736/360f-16-f.scroll;
             if(x< -160||x>1440)continue;
@@ -482,20 +574,23 @@ final class DisplayArt {
                 dest.set(x-95,floor-155,x+95,floor+155);c.drawBitmap(lantern,null,dest,light);
             }
         }
-        for(int i=0;i<(lite?12:44);i++){
+        for(int i=0;i<(lite?6:f.street!=null?16:44);i++){
             int t=(f.clock+67*i)%280;
             float x=(i*557+2410-f.scroll*1.14f)%1480-85+14*(float)Math.sin(.028*t+i);
             pen.setColor(Color.argb(Math.min(184,Math.min(t,280-t)*4),255,202,96));
             c.drawCircle(x,454-t*1.35f,1+i%3,pen);
         }
         if(a.shake)weather();
-        art.reflection(c,f,null);
+        if(!lite||f.street==null)art.reflection(c,f,null);
         if(!lite)for(Fight.Enemy e:f.foes)if(e.visible())art.reflection(c,f,e);
     }
     private final RadialGradient warm=new RadialGradient(0,0,1,
         new int[]{0x10eab688,0x45ebbd97,0x00f0cfb2},new float[]{0,.76f,1},Shader.TileMode.CLAMP);
     private final RadialGradient cool=new RadialGradient(0,0,1,
         new int[]{0x0cc6e7ef,0x48acddeb,0x00b0eaf2},new float[]{0,.76f,1},Shader.TileMode.CLAMP);
+    private void drawRival(Fight.Enemy e){
+        art.enemy(c,e,f.clock);
+    }
     private void danger(Fight.Enemy e){
         if(e.state!=Fight.WINDUP&&(e.state!=Fight.STRIKE||e.age>16))return;
         boolean shock=e.pattern==Fight.SHOCK,rush=e.pattern==Fight.RUSH;
@@ -517,60 +612,9 @@ final class DisplayArt {
         c.drawArc(-r*.93f,-h*.93f,r*.93f,h*.93f,90-180*progress,360*progress,false,pen);
         pen.setAlpha(255);pen.setStyle(Paint.Style.FILL);c.restore();
     }
+    private final EnergyArt energy=new EnergyArt();
     private void special(Fight f){
-        if(f.grab!=null&&!f.linked)return;
-        if(f.linked){
-            float p=Fight.clamp((f.age-7)/9f,0,1);
-            pen.setStyle(Paint.Style.STROKE);
-            for(int i=0;i<3;i++){
-                float w=390*p-i*19;
-                if(w<5)continue;
-                pen.setColor(i==0?GOLD:i==1?IVORY:f.hero.color);
-                pen.setStrokeWidth(6-i);pen.setAlpha(Math.min(225,(32-f.age)*18));
-                float cy=f.y-74;
-                switch(f.linkKind){
-                    case 5:case 6:
-                        int n=f.linkKind==5?6:9;
-                        for(int j=0;j<n;j++){
-                            double angle=2*Math.PI*(j+p)/n;
-                            float x=w*(float)Math.cos(angle),y=w*.5f*(float)Math.sin(angle);
-                            c.drawLine(f.x+x*.68f,cy+y*.68f,f.x+x,cy+y,pen);
-                        }
-                        break;
-                    case 9:case 12:
-                        c.drawArc(f.x-w,cy-w*.52f,f.x+w,cy+w*.52f,f.age*16+i*120,
-                                f.linkKind==9?120:230,false,pen);break;
-                    case 10:c.drawLine(f.x-w,cy-i*24,f.x+w,cy+27-i*24,pen);break;
-                    default:c.drawOval(f.x-w,f.y-w*.46f,f.x+w,f.y+w*.46f,pen);
-                }
-            }
-            pen.setStyle(Paint.Style.FILL);return;
-        }
-        // Maximum reach coincides with contact on tick 12. The outline then fades.
-        float t=Math.min(1,(f.age-5)/7f);
-        float w=f.hero.reach*t,h=f.hero.depth*t;
-        int color=f.hero==Hero.ESSA?MINT:f.hero.color;
-        int opacity=Math.min(224,(25-f.age)*17);
-        pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(5);
-        pen.setColor(color);pen.setAlpha(opacity);
-        if(f.hero==Hero.SULAIMAN){
-            float end=f.x+f.face*w;
-            c.drawArc(end-28,f.y-h,end+28,f.y+h,f.face>0?-90:90,180,false,pen);
-            for(int side=-1;side<=1;side+=2)c.drawLine(f.x,f.y+side*h,end,f.y+side*h,pen);
-        }else{
-            c.drawOval(f.x-w,f.y-h,f.x+w,f.y+h,pen);
-            if(a.shake){
-                float inner=Math.min(1,(f.age-6)/10f);
-                pen.setStrokeWidth(3);
-                pen.setColor(f.hero==Hero.ADAM?GOLD:IVORY);pen.setAlpha(opacity*2/3);
-                float rx=inner*f.hero.reach,ry=inner*f.hero.depth;
-                if(f.hero==Hero.SHAIKHA){
-                    for(int k=0;k<8;k++)c.drawArc(f.x-rx,f.y-ry,f.x+rx,f.y+ry,
-                        f.age*3+k*45,26,false,pen);
-                }else c.drawOval(f.x-rx,f.y-ry,f.x+rx,f.y+ry,pen);
-            }
-        }
-        pen.setStyle(Paint.Style.FILL);
+        energy.attack(c,f,a.shake&&!a.pacing.busy&&(f.lead.street==null||f.lead.players<=2));
     }
     private void guard(Fight f){
         float x=f.x+f.face*28*f.hero.scale,y=f.y-108*f.hero.scale;
@@ -610,9 +654,10 @@ final class DisplayArt {
             float strength=MarketMotion.pulse(f.discharge(),146,201,232);
             for(int j=0;j<4;j++){
                 float x=offset+(j<2?211+j*106:1869+(j-2)*106);
+                if(x< -110||x>1390)continue;
                 atmosphere.setColor(0x7765e2ff);atmosphere.setStrokeWidth(2);
                 float y=177-((t+j*17)%46)*1.8f;
-                c.drawOval(x-28,y-5,x+28,y+5,atmosphere);
+                stroke(618,128,60,16,x,y);
                 if(strength>0)blasts.glow(c,x,y,108,(int)(145*strength));
             }
         }else if(f.district==District.PALACE){
@@ -624,7 +669,7 @@ final class DisplayArt {
         }
     }
     private void districtMotion(){
-        if(!a.shake||a.pacing.busy)return;
+        if(!a.shake||a.pacing.busy||f.street!=null)return;
         if(f.market()){
             float train=(f.clock*3)%1760-440;
             if(train>242&&train<1090){
@@ -671,12 +716,21 @@ final class DisplayArt {
             for(int j=0;j<6;j++)if(f.tableLife>1||j!=2&&j!=3)
                 plate(x-66+j*23,y-56,13,14,led);
         }else if(f.tableLife>0){
+            int tableState=c.save();
+            if(f.street!=null)StreetArt.baseline(c,x,f.street.pitch(x,y)*.18f);
             art.shadow(c,x,y,74);
             for(int j=-1;j<=1;j+=2){rect(x+j*48-5,y-44,11,43,0xff3b222a);rect(x+j*48-4,y-43,3,40,0xffac6040);}
-            plate(x-74,y-60,148,20,0xffd98445);rect(x-63,y-46,125,10,0xff6f3130);
-            rect(x-61,y-48,121,3,0xffffc676);
+            plate(x-74,y-60,148,20,f.street==null?0xffd98445:0xff744130);
+            rect(x-63,y-46,125,10,f.street==null?0xff6f3130:0xff44232a);
+            rect(x-61,y-48,121,3,f.street==null?0xffffc676:0xffb06e45);
+            if(f.street!=null){
+                rect(x-61,y-57,112,2,0xff90543c);
+                rect(x-36,y-53,90,2,0xff532e29);
+                for(int j=-1;j<=1;j+=2)rect(x+j*49-5,y-46,12,9,0xff292031);
+            }
             if(f.tableLife==1)plate(x-11,y-60,23,24,0xff392632);
-            for(int j=0;j<f.tableLife;j++)rect(x-48+j*72,y-43,23,3,GOLD);
+            for(int j=0;j<f.tableLife;j++)rect(x-48+j*72,y-43,23,3,f.street==null?GOLD:0xffc08658);
+            c.restoreToCount(tableState);
         }else if(f.tableDrop){
             pen.setColor(0xd1223749);c.drawCircle(x,y-31,17,pen);
             rect(x-9,y-33,18,4,MINT);rect(x-2,y-40,4,18,MINT);
@@ -695,25 +749,17 @@ final class DisplayArt {
             }
         }
         if(f.district==District.RELAY){
-            rect(0,0,1280,720,0x240c1838);
             if(a.shake&&!a.pacing.busy)weather();
             if(!f.travel&&f.transition==0&&f.discharge()>=151&&f.discharge()<223){
                 boolean flash=f.discharge()>=210;
                 float y=f.liveRail();
-                int tint=flash?0xa6d9fbff:0x8097edff;
-                rect(0,y-36,1280,72,flash?0x528ceafa:0x30588cc2);
-                for(int i=0;i<16;i++){
-                    float x=i*80;
-                    rect(x,y-36,54,2,tint);rect(x,y+34,54,2,tint);
-                    if(flash){
-                        pen.setColor(tint);pen.setStrokeWidth(3);
-                        c.drawLine(x,y,x+47,y-17,pen);c.drawLine(x+47,y-17,x+80,y,pen);
-                    }
-                }
+                // Two compact texture strips are ready before the first discharge.
+                c.drawBitmap(art.rails[flash?1:0],0,y-36,null);
                 plate(577,y-14,126,28,GLASS);center(flash?"LIVE":"MOVE",640,y+6,17,IVORY);
             }
         }
         districtMotion();
+        if(f.street!=null&&!f.travel)art.bazaar.scene(c,f.street,a.shake,a.pacing.busy);
         if(f.sundae()&&!a.pacing.busy){
             for(int i=0;i<f.players;i++)art.reflection(c,f.team[i],null);
             for(Fight.Enemy e:f.foes)if(e.visible())art.reflection(c,f,e);
@@ -739,7 +785,7 @@ final class DisplayArt {
             c.drawOval(f.frostX-158,f.frostY-51,f.frostX+158,f.frostY+51,pen);
             for(int i=-2;i<=2;i++)rect(f.frostX-88+24*i,f.frostY+15*i,123,2,0x509ee8ff);
         }
-        if(f.cache()&&f.clock%120<32)blasts.shock(c,f.crateX,f.crateY-40,9+f.clock%120,GOLD,1.4f);
+        if(f.street==null&&f.cache()&&f.clock%120<32)blasts.shock(c,f.crateX,f.crateY-40,9+f.clock%120,GOLD,1.4f);
         int count=0;
         for(int i=0;i<f.players;i++){
             Fight h=f.team[i];
@@ -747,7 +793,10 @@ final class DisplayArt {
                 int rim=f.sundae()?0x30ffd5b2:f.district==District.PALACE?0x3dc480ff:0x323cdeff;
                 pen.setColor(rim);
                 float span=92*h.hero.scale-h.z*.14f;
-                c.drawOval(h.x-span,h.y-8,h.x+span,h.y+9,pen);
+                if(f.district==District.RELAY){
+                    strokeSrc.set(700,133,888,155);dest.set(h.x-span-2,h.y-10,h.x+span+2,h.y+11);
+                    c.drawBitmap(strokes,strokeSrc,dest,filtered);
+                }else c.drawOval(h.x-span,h.y-8,h.x+span,h.y+9,pen);
             }
             art.shadow(c,h.x,h.y,85*h.hero.scale-h.z*.2f);
             int j=count++;
@@ -755,6 +804,17 @@ final class DisplayArt {
             order[j]=h;
         }
         for(Fight.Enemy e:f.foes)if(e.visible())art.shadow(c,e.x,e.y,84);
+        if(f.sundae()&&f.bossWave()){
+            Fight.Enemy boss=f.foes[0];
+            if(boss.hp>0&&boss.state<Fight.ENTRY)for(int i=0;i<f.players;i++){
+                Fight h=f.team[i];
+                if(h.health<=0||!Fight.twinRange((boss.x-h.x)*h.face,boss.y-h.y,135))continue;
+                // One soft reflection, on the side facing the player.
+                pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(3);pen.setColor(0x8596edde);
+                c.drawArc(boss.x-103,boss.y-24,boss.x+103,boss.y+24,h.x<boss.x?132:-48,96,false,pen);
+                pen.setStyle(Paint.Style.FILL);break;
+            }
+        }
         int visible=0;
         for(Fight.Enemy e:f.foes)if(e.visible()){
             int j=visible++;
@@ -775,12 +835,22 @@ final class DisplayArt {
             art.enemy(c,end.shell,f.clock);c.restore();
         }
         int next=0;
+        boolean street=f.street!=null&&!f.travel;
         for(int i=0;i<count;i++){
             Fight h=order[i];
-            while(next<visible&&rivals[next].y<=h.y)art.enemy(c,rivals[next++],f.clock);
+            while(next<visible&&rivals[next].y<=h.y){
+                if(street)art.bazaar.fenceThrough(c,f.street,rivals[next].y,a.shake);
+                drawRival(rivals[next++]);
+            }
+            if(street)art.bazaar.fenceThrough(c,f.street,h.y,a.shake);
             hero(h);
+            if(f.street!=null)art.bazaar.held(c,f.street,h);
         }
-        while(next<visible)art.enemy(c,rivals[next++],f.clock);
+        while(next<visible){
+            if(street)art.bazaar.fenceThrough(c,f.street,rivals[next].y,a.shake);
+            drawRival(rivals[next++]);
+        }
+        if(street)art.bazaar.fenceThrough(c,f.street,Float.MAX_VALUE,a.shake);
         for(int i=0;i<count;i++){
             Fight h=order[i];art.sparks(c,h);
             if(h.fxTicks>0&&a.shake&&!a.pacing.busy){
@@ -884,8 +954,6 @@ final class DisplayArt {
             Fight h=f.team[i];
             if(h.capacitor>0)for(int j=0;j<h.capacitor;j++)
                 rect(h.x-17+j*12,h.y+5,9,4,0xcf88dcff);
-            if(h.hero==Hero.ADAM&&h.dischargePower>0&&h.action==Fight.BURST&&f.flash>0)
-                blasts.shock(c,h.x,h.y-57,(17-f.flash)*(9+h.dischargePower),0x94a2eaff,3);
         }
         if(f.shards>0)for(int j=0;j<10;j++){
             int t=20-f.shards;
@@ -897,8 +965,8 @@ final class DisplayArt {
             Fight left=f.team[f.linkStarter],right=f.partner;
             float x=(left.x+right.x)*.5f,y=(left.y+right.y)*.5f-96;
             int t=38-f.duoTime,id=f.duo;
-            if(id==3||id==5||id==9)blasts.shock(c,x,y,t*5,0x85ffc183,3);
-            if(id==3||id==6||id==10)blasts.shock(c,x,y,15+(t*8)%160,0x85a9deff,3);
+            if(f.street==null&&(id==3||id==5||id==9))blasts.shock(c,x,y,t*5,0x85ffc183,3);
+            if(f.street==null&&(id==3||id==6||id==10))blasts.shock(c,x,y,15+(t*8)%160,0x85a9deff,3);
             if(id==5||id==6||id==12)for(int k=0;k<6;k++){
                 float theta=k*1.047f+t*.068f;
                 rect(x+t*4*(float)Math.cos(theta),y+t*3*(float)Math.sin(theta),5,12,0xbcdefaff);
@@ -954,7 +1022,7 @@ final class DisplayArt {
         }
         if(h.action==Fight.BURST&&h.age>=6&&h.age<(h.linked?32:25))special(h);
         if(a.shake&&!a.pacing.busy&&(h.action==Fight.DASH||h.blitz||h.action==Fight.BURST&&!h.linked&&(h.hero==Hero.SULAIMAN||h.hero==Hero.ADAM))&&h.age<13){
-            for(int j=a.pacing.lighter?1:3;j>0;j--){
+            for(int j=a.pacing.lighter||f.street!=null&&f.players>=3?1:3;j>0;j--){
                 c.save();c.translate(-j*(h.action==Fight.DASH?h.dashX:h.face)*18,h.action==Fight.DASH?-j*h.dashY*12:0);
                 art.afterimage(c,h,(4-j)*26);c.restore();
             }
@@ -966,9 +1034,14 @@ final class DisplayArt {
                &&Math.abs(h.x-other.x)<83&&h.y-other.y<80)overlap=true;
         }
         float lean=a.shake?MarketMotion.lean(h)*h.face:0;
-        if(lean!=0){c.save();c.rotate(lean,h.x,h.y-h.z);}
+        float plant=h.plantWeight();
+        if(lean!=0||plant>0){
+            c.save();
+            if(plant>0)c.translate((h.plantX-h.x)*plant,(h.plantY-h.y)*plant);
+            if(lean!=0)c.rotate(lean,h.x,h.y-h.z);
+        }
         if(overlap)art.afterimage(c,h,172);else art.fighter(c,h);
-        if(lean!=0)c.restore();
+        if(lean!=0||plant>0)c.restore();
         if(h.arcTicks>0)Art.arc(c,pen,h.arcX,h.arcY,h.arcEndX,h.arcEndY,h.arcTicks);
         if(h.hero==Hero.ADAM&&h.charge>0)for(int i=0;i<4;i++)
             rect(h.x-22+i*11,h.y-4,9,4,i<h.charge?GOLD:INK);
@@ -1081,7 +1154,10 @@ final class DisplayArt {
             }
         }
     }
-    private void hud(){
+    // Portraits, plates and seat names are constant for one selected team.
+    // Keep the mutable gauges, scores and combo notices outside the list.
+    private Bitmap seatLabels;
+    private void labels(){
         for(int i=0;i<f.players;i++){
             Fight h=f.team[i];
             boolean multi=!f.solo();
@@ -1089,8 +1165,32 @@ final class DisplayArt {
             int col=multi?PLAYER_COLORS[i]:h.hero.color;
             plate(x+15,y,w+side+12,side,GLASS);
             badge(x,y,side,col,-1,h.hero);
+            text(multi?SEATS[i]:h.hero.name(),x+side+10,y+(multi?19:25),multi?18:24,col);
+        }
+    }
+    // A small, immutable team strip avoids uploading the full 1672x941
+    // roster texture and allocating an offscreen GPU layer at HUD reveal.
+    private void prepareSeats(){
+        if(seatLabels!=null)return;
+        Bitmap strip=Bitmap.createBitmap(500,184,Bitmap.Config.ARGB_8888);
+        Canvas parent=c;c=new Canvas(strip);
+        try{labels();}finally{c=parent;}
+        strip.prepareToDraw();
+        seatLabels=strip;
+    }
+    private void relayLabels(){
+        prepareSeats();
+        c.drawBitmap(seatLabels,0,0,null);
+    }
+    private void hud(){
+        if((f.district==District.RELAY||f.street!=null)&&c.isHardwareAccelerated()&&android.os.Build.VERSION.SDK_INT>=29)
+            relayLabels();
+        else labels();
+        for(int i=0;i<f.players;i++){
+            Fight h=f.team[i];
+            boolean multi=!f.solo();
+            float x=64+(i/2)*210,y=39+(i%2)*73,w=multi?120:268,side=multi?60:83;
             float bx=x+side+10;
-            text(multi?SEATS[i]:h.hero.name(),bx,y+(multi?19:25),multi?18:24,col);
             int hp=h.health;
             number(hp,hp>99?3:hp>9?2:1,bx+w,y+(multi?19:25),multi?18:24,IVORY,Paint.Align.RIGHT);
             int life=hp<=h.hero.hp/4?RED:MINT;
@@ -1139,7 +1239,10 @@ final class DisplayArt {
         }
         boolean warning=false;
         for(Fight.Enemy e:f.foes)if(e.state==Fight.WINDUP)warning=true;
-        if(f.noticeTicks>0&&!warning&&(!f.practice||f.linkTime>0||f.chain>0)&&f.linkTime==0){
+        if(f.street!=null&&f.street.messageAge>0&&!warning&&f.linkTime==0&&f.transition==0&&a.reveal==0){
+            int span=f.street.message.length()>36?280:192;
+            plate(640-span,157,span*2,31,0xd1101222);center(f.street.message,640,179,17,IVORY);
+        }else if(f.noticeTicks>0&&!warning&&(!f.practice||f.linkTime>0||f.chain>0)&&f.linkTime==0){
             String msg=f.notice;
             if(a.touch.visible){
                 if(msg.startsWith("L2"))msg="TAP PUNCH  x 3";
@@ -1247,7 +1350,7 @@ final class DisplayArt {
                 part==1&&f.gulf.route==2?"Break both engines. Climb above the beam.":part==1?
                 "Break the guns. Jump to hit the roof.":a.touch.visible?"Drag left to steer. Hold right and flick up.":"Steer up or down. Hold R2. Jump with Square."):
                 f.sundae()?(part==0?"The freeze has reached the palace.":part==1?"Two reactor heads. One shared core.":"Close the gap and shatter the ice."):
-                (part==0?"The market gates have gone dark.":part==1?"The Enforcer has locked down the streets.":"Clear four ambushes. Free the market.");
+                (part==0?"The market gates have gone dark.":part==1?"The Enforcer has locked down the streets.":f.street!=null?"Hold Guard by a tool. Guard + Punch throws.":"Clear four ambushes. Free the market.");
             text(title,122,296,49,GOLD);text(line,124,359,24,IVORY);
             text(part==1?f.district.names[2]:f.hero.name(),124,426,29,MINT);
             for(int i=0;i<3;i++){

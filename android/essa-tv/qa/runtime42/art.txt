@@ -1,0 +1,21 @@
+EXCLUDED surf01 ['MARGIN: visible content violates 5% safety border']
+EXCLUDED twin02 ['MARGIN: visible content violates 5% safety border']
+EXCLUDED twin03 ['ALPHA: missing fully transparent background or opaque body', 'MARGIN: visible content violates 5% safety border']
+EXCLUDED twin04 ['MARGIN: visible content violates 5% safety border']
+EXCLUDED twin05 ['MARGIN: visible content violates 5% safety border']
+EXCLUDED twin06 ['MARGIN: visible content violates 5% safety border']
+EXCLUDED twin08 ['MARGIN: visible content violates 5% safety border']
+EXCLUDED twin09 ['MARGIN: visible content violates 5% safety border']
+EXCLUDED twin10 ['MARGIN: visible content violates 5% safety border']
+EXCLUDED twin11 ['MARGIN: visible content violates 5% safety border']
+EXCLUDED twin12 ['ALPHA: missing fully transparent background or opaque body', 'MARGIN: visible content violates 5% safety border']
+EXCLUDED twin13 ['MARGIN: visible content violates 5% safety border']
+EXCLUDED twin15 ['MARGIN: visible content violates 5% safety border']
+EXCLUDED twin16 ['MARGIN: visible content violates 5% safety border']
+EXCLUDED twin17 ['MARGIN: visible content violates 5% safety border']
+EXCLUDED twin18 ['MARGIN: visible content violates 5% safety border']
+PASS surf02 [2172, 724] RGBA strict margin 37 visible bounds [(746, 258, 862, 347), (939, 245, 1053, 347), (1089, 249, 1247, 347), (1316, 246, 1431, 347), (728, 385, 867, 474), (921, 365, 1060, 474), (1114, 366, 1253, 491), (1306, 385, 1445, 473)] 180dc3cc96f25d772f08edc76856cc1b75581f04dff9830bc52c14d1980cf3f1
+PASS air02 [2172, 724] RGBA strict margin 40 visible bounds [(721, 256, 867, 353), (916, 256, 1061, 356), (1109, 265, 1255, 356), (1303, 253, 1451, 352), (732, 381, 867, 472), (921, 379, 1062, 473), (1107, 379, 1259, 473), (1303, 380, 1452, 472)] 90f15b80b75beafb1b154b23f2eee3261ae814860942a538d1a54f4def0010a5
+PASS twin19 [2172, 724] RGBA strict margin 72 visible bounds [(614, 311, 781, 422), (822, 300, 1053, 422), (1100, 310, 1300, 422), (1343, 303, 1564, 422)] 610da947bdb526b40453bc3530402108ee1716f339dba710e0d699816be34636
+PASS twin20 [2172, 724] RGBA strict margin 40 visible bounds [(599, 308, 783, 412), (820, 296, 1045, 412), (1107, 301, 1304, 413), (1344, 296, 1574, 413)] db0d58469b7b3b0e08e7ae45c3b48267718ffac7504c9d04134fb0182f979ed8
+PASS 4 reviewed pages; 16 excluded

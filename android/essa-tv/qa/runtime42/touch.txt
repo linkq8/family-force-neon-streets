@@ -1,0 +1,15 @@
+PASS cover 2376x968 stage=0 nav + move + punch + pointer reorder + guard + cancel + live resize + pause
+PASS inner 2160x1856 stage=1 nav + move + punch + pointer reorder + guard + cancel + live resize + pause
+PASS compact 1280x720 stage=0 nav + move + punch + pointer reorder + guard + cancel + live resize + pause
+PASS gulf-cover selection, driving, jump, fire, cancel, pause, retry, victory, exit
+PASS gulf-inner selection, driving, jump, fire, cancel, pause, retry, victory, exit
+PASS gulf selection, driving, jump, fire, cancel, pause, retry, victory, exit
+PASS ocean-cover selection, driving, jump, fire, cancel, pause, retry, victory, exit
+PASS ocean-inner selection, driving, jump, fire, cancel, pause, retry, victory, exit
+PASS ocean selection, driving, jump, fire, cancel, pause, retry, victory, exit
+PASS sky-cover selection, driving, jump, fire, cancel, pause, retry, victory, exit
+PASS sky-inner selection, driving, jump, fire, cancel, pause, retry, victory, exit
+PASS sky selection, driving, jump, fire, cancel, pause, retry, victory, exit
+PASS all 9 direct boss drills
+PASS training + combat buttons + handoff + results + touch and controller co-op
+PASS renderer

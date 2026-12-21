@@ -18,6 +18,8 @@ final class HeroArt {
     }
     private final AssetManager assets;
     private final Key[][] poses=new Key[5][StrikeMotion.COUNT+1];
+    private final Footwork walk=new Footwork();
+    private final Bitmap[][] soles=new Bitmap[5][8];
     private final RectF target=new RectF();
     private final Paint ink=new Paint(Paint.FILTER_BITMAP_FLAG);
     private final boolean[] loaded=new boolean[4];
@@ -89,12 +91,20 @@ final class HeroArt {
                     sheet(4,"Strikes/SulaimanLeft-box-v1",StrikeMotion.WIND,479,620,1070,1500,410,621,853,621,1309,621,1802,621);
                     sheet(4,"Sulaiman-skillsLeft",4,535,450,1061,1520,254,622,732,581,1273,622,1805,613);
                     gait(3,"Sulaiman","",480,369,618,814,621,595,0,600,341,664,1100,1540,1322,668);
-                    gait(4,"Sulaiman","Left",555,345,645,842,641,590,582,1110,851,659,1140,1620,1358,666);
+                    gait(4,"Sulaiman","Left",555,345,645,842,641,590,0,566,329,659,1140,1620,1358,666);
                     // Camera sees the anatomical left leg. Plant it before the right leg passes.
                     Key[] left=poses[4];
                     Key swing=left[9];left[9]=left[11];left[11]=swing;
                     break;
                 default:break;
+            }
+            if(h!=Hero.ESSA)for(int row=h.ordinal();row<=(h==Hero.SULAIMAN?4:h.ordinal());row++){
+                for(int k=0;k<(h==Hero.ADAM?8:6);k++){
+                    Key source=poses[row][8+k];
+                    Rect s=source.source;
+                    Bitmap slice=Bitmap.createBitmap(source.page,s.left,s.top,s.width(),s.height());
+                    slice.prepareToDraw();soles[row][k]=slice;
+                }
             }
             loaded[h.ordinal()]=true;
         }catch(IOException e){throw new IllegalStateException("Missing key poses for "+h,e);}
@@ -105,12 +115,17 @@ final class HeroArt {
         boolean separateLeft=hero==Hero.SULAIMAN&&face<0;
         Key k=poses[separateLeft?4:hero.ordinal()][key];
         float scale=height/k.reference;
-        int state=c.save();c.translate(Math.round(x),Math.round(y));
+        int state=c.save();c.translate(x,y);
         if(face<0&&!separateLeft)c.scale(-1,1);
         int sample=2172/k.page.getWidth();
         target.set((k.source.left*sample-k.x)*scale,-k.y*scale,(k.source.right*sample-k.x)*scale,(724-k.y)*scale);
         ink.setAlpha(alpha);
-        if(fabric&&alpha==255&&(hero==Hero.SULAIMAN||hero==Hero.SHAIKHA)
+        if(f.walkingPose()){
+            walk.settle=f.settleAmount();
+            walk.evaluate(hero,face,f.walk,key-8,target.left,target.top,target.width(),target.height());
+            c.drawBitmapMesh(soles[separateLeft?4:hero.ordinal()][key-8],
+                Footwork.COLS,Footwork.ROWS,walk.vertices,0,null,0,ink);
+        }else if(fabric&&alpha==255&&(hero==Hero.SULAIMAN||hero==Hero.SHAIKHA)
                 &&(f.action==Fight.FREE||f.action==Fight.LEAP||f.action==Fight.DASH))
             drape.pose(c,k.page,k.source,target,ink,hero,height,f.clock,separateLeft?1:-1,
                 f.action==Fight.FREE?(f.moving?.72f:.18f+.14f*(float)Math.sin(f.clock*.049+hero.ordinal())):1);
@@ -122,9 +137,8 @@ final class HeroArt {
         float x=f.x,y=f.y-f.z,height=211*f.hero.scale;
         switch(f.action){
             case Fight.FREE:
-                if(f.moving){
+                if(f.walkingPose()){
                     key=MarketMotion.heroStep(f.hero,f.walk,f.face);
-                    y-=MarketMotion.lift(f.walk)*f.hero.scale;
                 }
                 else{
                     height+=1.6f*(float)Math.sin(f.clock*.085+f.hero.ordinal());

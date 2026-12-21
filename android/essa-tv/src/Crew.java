@@ -60,6 +60,7 @@ final class Crew {
             }else key(f,k,pressed);
         }
         void drive(Gulf.Driver p){
+            p.throttle=left||right?(right?1:0)-(left?1:0):Math.abs(x)>.16f?Fight.clamp(x,-1,1):0;
             p.drag=false;p.stick=up||down?(down?1:0)-(up?1:0):y;
             p.fire=firing!=0||r2;p.tap|=shot;p.jumpRequest|=hop;shot=hop=false;
         }

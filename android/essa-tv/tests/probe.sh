@@ -10,14 +10,21 @@ device="${1:?TV emulator}";shift
 tv(){ "$sdk/platform-tools/adb" -s "$device" "$@"; }
 out="${PROBE_DIR:-$PWD/build/neon}"
 mkdir -p "$out"/{probe,classes}
-if [[ ! -e "$out/test-data.zip" || "${RESTAGE:-0}" == 1 ]];then
+# Old test archives may lack the new Action and Fleet assets, even on the
+# emulator. Invalidate both copies when the approved inputs change.
+inputs=$(shasum -a 256 tools/assets.sh tools/soundbank.py tests/check_stage.py */SHA256SUMS.txt)
+if [[ ! -s "$out/test-data.zip" || "${RESTAGE:-0}" == 1 || ! -f "$out/inputs.sha256" ||
+      "$(cat "$out/inputs.sha256")" != "$inputs" ]];then
   rm -f "$out/test-data.zip"
   rm -rf "$out/stage"
   bash tools/assets.sh "$out/stage"
   python3 tests/check_stage.py "$out/stage"
   (cd "$out/stage" && zip -0 -q -r ../test-data.zip assets)
+  printf '%s\n' "$inputs" >"$out/inputs.sha256"
 fi
-if [[ "${RESTAGE:-0}" == 1 ]] || ! tv shell test -f /data/local/tmp/ff-data.zip;then
+local_sum=$(shasum -a 256 "$out/test-data.zip")
+remote_sum=$(tv shell sha256sum /data/local/tmp/ff-data.zip 2>/dev/null || true)
+if [[ "${RESTAGE:-0}" == 1 || "${remote_sum%% *}" != "${local_sum%% *}" ]];then
     tv push "$out/test-data.zip" /data/local/tmp/ff-data.zip
 fi
 javac -encoding UTF-8 --release 11 -cp "$jar" -d "$out/classes" src/*.java tests/{GulfTest,RenderProbe,MarketProbe,PanelProbe,IntroProbe,TouchProbe}.java

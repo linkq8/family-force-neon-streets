@@ -66,7 +66,7 @@ public class MixTest {
         }
         check(window.adjust(960,960,false)==960,"small device buffer");
         System.out.println("PASS bounded output recovery and gradual return to 25 ms");
-        String[] names={"confirm","punch","damage","kick","victory","move","guard","parry","ready","gate","alert","quake","defeat","air","titan","smash","blizzard","sky"};
+        String[] names={"confirm","punch","damage","kick","victory","move","guard","parry","ready","gate","alert","quake","defeat","air","titan","smash","blizzard","sky","Bazaar/fx1","Bazaar/fx2","Bazaar/fx3","Bazaar/fx4","Bazaar/fx5","Bazaar/fx6","Bazaar/fx7","Bazaar/fx8"};
         MixBus bus=new MixBus(names.length);short[] out=new short[960];
         check(!bus.mix(out),"cold start");
         for(int k=0;k<names.length;k++){
@@ -123,6 +123,6 @@ public class MixTest {
             check(bus.cueFrame-first==36*MixBus.FRAMES,"continuous output cursor");
         }
         System.out.println("PASS continuous boss-to-result transition and cue clock");
-        System.out.println("PASS 18 effects, 14 loops, stereo pan, rapid cues, stop/restart");
+        System.out.println("PASS 26 effects, 14 loops, stereo pan, rapid cues, stop/restart");
     }
 }

@@ -1,0 +1,45 @@
+round,stage,index,wave,tick,visible_gap_ms,callback_late_ms,logic_ms,record_ms,app_frame_ms,app_status,compositor_status
+full,sundae,270,0,0,33.977,1.418,0.167,1.475,49.557,"Prediction Error, App Deadline Missed, Buffer Stuffing",Prediction Error
+full,sundae,324,0,53,32.932,2.016,0.054,0.678,59.733,"Prediction Error, App Deadline Missed, Buffer Stuffing",Prediction Error
+full,sundae,2221,4,1748,34.432,2.945,0.102,0.261,35.311,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+full,sundae,2222,4,1749,37.905,2.2,0.017,0.244,58.313,"SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+full,sundae,2224,4,1749,30.875,6.539,0.047,0.339,64.624,"Prediction Error, Buffer Stuffing",Prediction Error
+full,sundae,4066,6,3170,38.159,2.858,0.018,0.154,51.31,"SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+full,gulf,2170,1,1900,52.119,4.435,0.149,0.274,61.018,"Prediction Error, App Deadline Missed, Buffer Stuffing",Prediction Error
+full,gulf,2171,1,1901,27.798,14.911,0.106,0.333,74.543,"SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+full,gulf,4698,2,4431,26.039,0.563,0.046,0.158,21.501,"Prediction Error, Buffer Stuffing",Prediction Error
+full,gulf,6094,3,5827,25.523,1.419,0.061,0.235,19.572,"Prediction Error, Buffer Stuffing",Prediction Error
+full,gulf,6095,3,5828,28.25,0.724,0.081,0.207,29.85,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+full,gulf,6096,3,5829,37.28,8.507,0.124,1.275,30.855,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+full,gulf,6097,3,5830,33.985,14.551,4.011,0.796,75.43,"Prediction Error, App Deadline Missed, Buffer Stuffing",Prediction Error
+full,gulf,6098,3,5831,28.487,12.516,0.117,0.295,44.149,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+full,gulf,6701,3,6437,25.047,0.931,0.142,0.202,21.767,"Prediction Error, Buffer Stuffing",Prediction Error
+full,transit,846,2,653,25.23,4.125,0.041,0.892,39.09,"Prediction Error, Buffer Stuffing",Prediction Error
+full,transit,873,2,680,25.729,2.802,0.139,0.248,34.645,"Prediction Error, Buffer Stuffing",Prediction Error
+full,transit,876,2,683,58.064,13.824,0.041,0.244,75.759,"SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+full,transit,877,2,684,42.318,7.605,0.036,0.169,99.444,"Prediction Error, App Deadline Missed, Buffer Stuffing",Prediction Error
+full,ocean,1523,0,1252,75.618,2.674,0.037,0.408,43.228,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+full,ocean,1524,0,1253,28.319,2.568,0.102,1.43,103.488,"SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+full,ocean,1525,0,1254,31.025,6.982,0.125,0.483,114.308,"Prediction Error, App Deadline Missed, Buffer Stuffing",Prediction Error
+full,ocean,3339,2,3073,115.346,2.93,0.077,0.146,35.091,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+full,ocean,3341,2,3075,25.674,3.001,0.032,0.16,134.095,"Prediction Error, App Deadline Missed, Buffer Stuffing",Prediction Error
+full,ocean,6115,3,5770,253.364,4.141,0.015,0.128,46.283,"SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+full,relay,208,0,103,42.126,0.984,0.034,0.243,44.608,"SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+full,flat,485,0,0,53.857,0.65,0.0,0.0,23.325,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+full,flat,488,0,0,32.202,4.44,0.0,0.0,33.686,"SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+full,flat,587,0,0,27.471,4.819,0.0,0.0,31.387,"Prediction Error, Buffer Stuffing",Prediction Error
+verify,ocean,1204,0,933,50.258,2.057,0.068,0.242,70.941,"SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+verify,ocean,1205,0,934,43.076,1.827,0.099,0.249,101.181,"Prediction Error, App Deadline Missed, Buffer Stuffing",Prediction Error
+verify,ocean,2625,1,2358,25.554,2.528,0.02,0.768,32.605,Buffer Stuffing,None
+verify,ocean,4883,3,4616,42.648,1.851,0.029,0.274,44.098,"SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+verify,ocean,4910,3,4644,42.042,0.645,0.05,0.757,25.459,"Prediction Error, Buffer Stuffing",Prediction Error
+verify,ocean,4919,3,4653,25.901,15.992,0.142,1.293,42.67,"Prediction Error, App Deadline Missed, Buffer Stuffing",Prediction Error
+verify,ocean,4923,3,4658,32.739,13.001,0.164,0.597,48.835,"SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+verify,ocean,4929,3,4665,25.395,3.629,0.146,0.311,43.84,"Prediction Error, Buffer Stuffing",Prediction Error
+verify,ocean,4932,3,4668,50.925,12.82,0.232,1.812,40.018,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+verify,ocean,4933,3,4669,28.406,9.895,0.067,0.364,84.932,"Prediction Error, App Deadline Missed, Buffer Stuffing",Prediction Error
+verify,ocean,5672,3,5411,44.49,1.15,0.139,0.243,22.745,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+verify,ocean,5751,3,5491,38.893,1.149,0.068,0.196,55.706,"SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+verify,ocean,5770,3,5511,42.613,0.838,0.028,0.158,28.095,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+verify,ocean,6264,3,5922,37.391,1.216,0.077,0.371,20.219,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+verify,relay,747,2,565,39.32,4.986,0.049,5.199,53.412,"SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed

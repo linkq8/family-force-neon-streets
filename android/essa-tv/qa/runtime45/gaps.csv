@@ -1,0 +1,22 @@
+round,stage,index,wave,tick,visible_gap_ms,callback_late_ms,logic_ms,record_ms,app_frame_ms,app_status,compositor_status
+squad,market,12,0,0,284.945,1.408,0.03,0.222,283.291,"Prediction Error, App Deadline Missed, Buffer Stuffing",Prediction Error
+squad,market,20,0,0,28.292,2.223,0.013,0.111,49.162,Buffer Stuffing,None
+solo,market,839,1,542,60.425,2.734,0.042,0.166,34.591,"Prediction Error, Buffer Stuffing",Prediction Error
+team,market,680,0,366,151.256,1.062,0.052,0.345,25.417,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+team,market,831,1,511,27.45,0.668,0.035,0.304,40.287,"App Deadline Missed, Buffer Stuffing",None
+team,market,988,1,655,66.997,1.462,0.046,0.26,22.452,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+team,market,990,1,657,73.539,13.721,0.056,0.317,113.797,"SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+team,market,997,1,669,52.228,1.25,0.046,0.196,24.668,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+team,market,1004,1,677,32.066,1.651,0.065,0.259,29.881,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+team,market,1013,1,686,29.327,4.321,0.05,0.192,12.164,None,None
+team,market,1263,2,896,34.901,1.264,0.091,0.214,23.151,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+team,market,1267,2,900,25.415,4.965,0.047,0.196,34.084,"Prediction Error, Buffer Stuffing",Prediction Error
+team,market,1273,2,906,27.229,3.205,0.118,0.196,35.834,Buffer Stuffing,None
+cold4,market,271,0,0,31.426,1.347,0.084,0.791,49.285,"Prediction Error, App Deadline Missed, Buffer Stuffing",Prediction Error
+final1,market,1352,2,1023,34.433,4.163,0.026,0.139,33.241,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+final1,market,1353,2,1024,107.445,2.937,0.026,0.149,80.267,"SurfaceFlinger CPU Deadline Missed, App Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+final4,market,746,1,432,32.935,2.81,0.064,0.322,21.732,"Prediction Error, Buffer Stuffing",Prediction Error
+final4,market,747,1,433,36.482,1.029,0.052,0.404,35.079,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+final4,market,748,1,434,36.978,7.538,0.202,0.45,77.664,"Prediction Error, App Deadline Missed, Buffer Stuffing",Prediction Error
+repeat1,market,1842,3,1407,35.0,0.592,0.032,0.155,20.244,"SurfaceFlinger CPU Deadline Missed, Buffer Stuffing",SurfaceFlinger CPU Deadline Missed
+repeat1,market,1844,3,1409,36.261,7.077,0.052,0.932,39.024,"App Deadline Missed, Buffer Stuffing",None
