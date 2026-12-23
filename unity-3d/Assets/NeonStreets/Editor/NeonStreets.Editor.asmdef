@@ -1,0 +1,7 @@
+{
+    "name": "NeonStreets.Editor",
+    "rootNamespace": "NeonStreets.EditorTools",
+    "references": ["NeonStreets.Core", "NeonStreets.Game"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false
+}

@@ -61,3 +61,12 @@ unity/[Bb]uilds/
 unity/MemoryCaptures/
 unity/Recordings/
 unity/.utmp/
+
+# Neon Streets 3D project caches and reproducible player builds.
+unity-3d/[Ll]ibrary/
+unity-3d/[Tt]emp/
+unity-3d/[Oo]bj/
+unity-3d/[Ll]ogs/
+unity-3d/[Uu]ser[Ss]ettings/
+unity-3d/[Bb]uilds/
+unity-3d/.utmp/

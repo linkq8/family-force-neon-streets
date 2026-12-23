@@ -1,0 +1,7 @@
+{
+    "name": "NeonStreets.Core",
+    "rootNamespace": "NeonStreets.Core",
+    "references": [],
+    "autoReferenced": true,
+    "noEngineReferences": true
+}

@@ -1,0 +1,6 @@
+{
+    "name": "NeonStreets.Game",
+    "rootNamespace": "NeonStreets",
+    "references": ["NeonStreets.Core", "Unity.InputSystem"],
+    "autoReferenced": true
+}
